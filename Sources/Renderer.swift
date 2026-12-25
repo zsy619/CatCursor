@@ -6,7 +6,7 @@ private let shaderSource = """
 #include <metal_stdlib>
 using namespace metal;
 struct Prim { float4 a, b, sh, up, info; };
-struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, p1, p2, p3; };
+struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, p1, p2, p3, p4; };
 struct V { float4 pos [[position]]; };
 vertex V vs(uint i [[vertex_id]]) { float2 p = float2((i << 1) & 2, i & 2); V o; o.pos = float4(p * 2 - 1, 0, 1); return o; }
 
@@ -101,13 +101,62 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             if (part == 2 && f > .3 && uu < .25) m = 0;
             if (part == 7) m = 0;
         }
-        col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        if (pat == 6) {                                                        // giant panda: black ears, eye patches, shoulder band, limbs
+            float3 blk = u.fur2.rgb;
+            if (part == 8) col = blk;
+            if (part >= 3 && part <= 7) col = blk;
+            if (part == 1) col = mix(col, blk, smoothstep(.05, .35, T) * (1 - smoothstep(.85, 1.0, T) * .0));
+            if (part == 0) col = mix(col, blk, smoothstep(.62, .74, T) * smoothstep(-.75, -.35, dorsal));
+            if (part == 9) col = mix(col, blk, .0);
+            if (isHead && hh > 0) {
+                float2 q = float2((abs(l) - .40) * .92, (uu - .05) * 1.25);
+                float ang = .55; float2 qr = float2(q.x * cos(ang) - q.y * sin(ang), q.x * sin(ang) + q.y * cos(ang));
+                float patch = length(qr / float2(.30, .40));
+                col = mix(col, blk, 1 - smoothstep(.86, 1.0, patch));
+            }
+            if (part == 12) col = mix(u.fur.rgb, blk, .0);
+        } else if (pat == 7) {                                                 // red panda: dark legs, cream cheeks and brow spots, pale muzzle
+            float3 cream = u.inner.rgb, dark = u.fur2.rgb;
+            if (part >= 3 && part <= 7) col = dark;
+            if (part == 8) col = mix(dark, cream, smoothstep(.55, .8, T) * .35);
+            if (isHead && hh > 0) {
+                float cheek = length(float2((abs(l) - .62) / .40, (uu + .34) / .30));
+                col = mix(col, cream, 1 - smoothstep(.82, 1.0, cheek));
+                float brow = length(float2((abs(l) - .40) / .17, (uu - .40) / .13));
+                col = mix(col, cream, (1 - smoothstep(.8, 1.0, brow)) * .95);
+                float muz = length(float2(l / .34, (uu + .50) / .24));
+                col = mix(col, cream, (1 - smoothstep(.82, 1.0, muz)) * step(.2, f));
+                float tear = length(float2((abs(l) - .50) / .07, (uu + .12) / .26));
+                col = mix(col, dark, (1 - smoothstep(.8, 1.0, tear)) * .8);
+            }
+            if (part == 12) col = cream;
+        } else if (pat == 8) {                                                 // dinosaur belly
+            if (part == 0 || part == 1) m = smoothstep(-.05, -.45, dorsal);
+            if (part == 12) m = smoothstep(-.1, -.5, dorsal) ;
+            if (isHead && hh > 0) m = smoothstep(-.25, -.6, uu) * .9;
+            if (part == 9) m = smoothstep(-.1, -.6, dorsal) * (1 - smoothstep(.7, 1.0, T));
+        }
+        if (pat < 6) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        else if (pat == 8) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        if (int(u.p4.y) == 2 && part == 9) {                                   // ringed bushy tail
+            float band = abs(fract(T * 4.2) - .5) * 2;
+            float ring = smoothstep(.42, .58, band);
+            float3 ringC = pat == 7 ? u.inner.rgb : u.fur2.rgb;
+            col = mix(col, ringC, ring * smoothstep(.05, .15, T));
+            if (T > .9) col = mix(col, ringC, .85);
+        }
         if (u.p3.z == 1 && part == 7) col = u.inner.rgb;                       // fox socks
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
             col = mix(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
         }
+    } else if (part >= 13) {                                                   // spikes, plates, frill, horns
+        float shadeK = mix(.80, 1.06, clamp(nrm.y * .5 + .6, 0.0, 1.0));
+        col = u.acc.rgb * shadeK;
+        if (part == 14) col *= mix(.86, 1.08, T);                               // plates lighter toward the rim
+        if (part == 15) col = mix(u.acc.rgb, u.fur2.rgb, .18 * (1 - T)) * shadeK;
+        if (part == 13 || part == 16) col = mix(col, float3(1, .98, .92), smoothstep(.7, 1.0, T) * .35);
     } else if (part == 10) col = u.acc.rgb * mix(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
     else if (part == 11) col = float3(.985, .98, .96) * mix(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * mix(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));

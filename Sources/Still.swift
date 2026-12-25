@@ -92,6 +92,22 @@ enum Still {
         return c.makeImage()
     }
 
+    /// Debug contact sheet of every built-in character, four views each (--chars out.png).
+    static func chars(_ path: String) {
+        let list = Style.builtins.filter { $0.animal != .picture }
+        let cw = 240, ch = 220, cols = 4
+        let W = cw * cols, H = ch * list.count
+        guard let c = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        c.setFillColor(NSColor(hex: "E8E8E8").cgColor); c.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        let views: [(Act, Float, Float)] = [(.idle, 0.3, -2.3), (.sit, 0.5, -1.2), (.walk, 0.2, 3.0), (.idle, 0.3, -0.2)]
+        for (r, s) in list.enumerated() {
+            for (k, v) in views.enumerated() {
+                if let i = image(s, act: v.0, t: v.1, heading: v.2, scale: 1) { c.draw(i, in: CGRect(x: k * cw, y: H - (r + 1) * ch, width: cw, height: ch)) }
+            }
+        }
+        if let i = c.makeImage() { png(i, path) }
+    }
+
     static func png(_ i: CGImage, _ path: String) { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
 
     static func sheet(_ path: String) {

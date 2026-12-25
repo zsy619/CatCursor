@@ -21,8 +21,9 @@ struct Uniforms {
     var p1 = SIMD4<Float>()         // pattern, outline width, eye mode, eye open
     var p2 = SIMD4<Float>()         // mouth, spinner (-1 = none), nose, eye size
     var p3 = SIMD4<Float>()         // shadow alpha, pupil size, animal, unused
+    var p4 = SIMD4<Float>()         // coat pattern again (float), tail kind, crest kind, unused
 }
-enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle }
+enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, spike, plate, frill, horn }
 
 struct RigFrame {
     var prims: [Prim] = []
@@ -81,11 +82,23 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     add(H(-1.5, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, .head, k: 8, up: U)
     if s.animal == .fox || s.animal == .dog { add(H(8, 0, -6), 10 * hs, H(s.animal == .fox ? 23 : 19, 0, -7), (s.animal == .fox ? 3.2 : 7) * hs, .muzzle, k: 5, up: U) }
     if s.animal == .bear { add(H(8, 0, -6), 9 * hs, H(15, 0, -6), 7 * hs, .muzzle, k: 3, up: U) }
+    if s.animal == .panda { add(H(8, 0, -6), 8.5 * hs, H(14, 0, -6.5), 6.5 * hs, .muzzle, k: 3, up: U) }
+    if s.animal == .redpanda { add(H(8, 0, -6), 8 * hs, H(16, 0, -7), 4.6 * hs, .muzzle, k: 4, up: U) }
+    if s.animal.isDino {
+        // Long reptile snout; the T-Rex has the heaviest one, the pink dino a short cute one.
+        let len: Float = s.animal == .trex ? 25 : (s.animal == .pinkdino ? 18 : 21)
+        let tip: Float = s.animal == .trex ? 7.2 : (s.animal == .triceratops ? 5.2 : 6)
+        add(H(7, 0, -5), 11 * hs, H(len, 0, -7.5), tip * hs, .muzzle, k: 4.5, up: U)
+    }
 
     // Ears
     let e = s.ears, back = pose.earBack
     for side in [Float(1), -1] {
         switch s.animal {
+        case .trex, .triceratops, .stegosaurus, .pinkdino:
+            break                                   // dinosaurs have no ears; crests and horns replace them
+        case .panda:
+            add(H(-2, side * 13, 12), 7.6 * e, H(-3 - 4 * back, side * 15.5, 18), 7.6 * e, .ear, k: 2, up: F, side: side)
         case .bunny:
             let flop = 0.12 + back * 0.7
             let mid = H(-3 - 18 * flop, side * 9, 12 + 22 * e), tip = H(-4 - 46 * flop, side * (11 + 6 * flop), 10 + 46 * e * (1 - flop * 0.5))
@@ -121,26 +134,118 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     // Tail
     var tp = pose.hip + pose.tailBase, el = pose.tailUp, sd = pose.tailSide
     var tailBones = [flat(pose.hip), flat(tp)]
-    let short = s.animal == .bunny || s.animal == .bear
+    let tailKind = s.resolvedTail
+    var tailPts: [(p: V3, r: Float, t: Float)] = []
+    let short = tailKind == .puff
     if short {
         let n = pose.hip + V3(-hr * 0.95, 0, 4)
-        add(n, 7 * s.tail, n + V3(-1, 0, 1), 7 * s.tail, s.animal == .bunny ? .white : .tail, k: 1)
+        let pr: Float = (s.animal == .panda ? 6.2 : 7) * s.tail
+        add(n, pr, n + V3(-1, 0, 1), pr, s.animal == .bunny ? .white : .tail, k: 1)
     } else {
-        let n = 18, seg = 60 * s.tail * (1 - pose.tuck * 0.55) / Float(n)
+        let dino = tailKind == .dino
+        let n = 18, seg = 60 * s.tail * (dino ? 1.12 : 1) * (1 - pose.tuck * 0.55) / Float(n)
+        if dino { el = min(el, 0.42) }                 // a heavy tail carried out behind, not curled up
+        tailPts.append((tp, dino ? 12.5 * s.chub : 6, 0))
         for i in 0..<n {
+            if dino { el += (0.02 - el) * 0.22 }
             let dir = V3(-cos(el) * cos(sd), cos(el) * sin(sd), sin(el))
             var q = tp + dir * seg
-            if !rolling { q.z = max(q.z, 4.5) }
+            if !rolling { q.z = max(q.z, dino ? 5.5 : 4.5) }
             let t0 = Float(i) / Float(n), t1 = Float(i + 1) / Float(n)
             func rad(_ t: Float) -> Float {
+                if dino { return (12.5 - 10.6 * pow(t, 0.85)) * s.chub + (t == 0 ? 0.6 : 0) }
                 let thin = 5.2 - 2.2 * t
-                return thin + (s.fluff - 1) * 4.2 * sin(.pi * min(1, 0.12 + t * 0.86)) + (t == 0 ? 0.8 : 0)
+                let bushy = tailKind == .ringed ? max(s.fluff, 2.2) : s.fluff
+                return thin + (bushy - 1) * 4.2 * sin(.pi * min(1, 0.12 + t * 0.86)) + (t == 0 ? 0.8 : 0)
             }
             add(tp, rad(t0), q, rad(t1), .tail, k: i == 0 ? 7 : 1.5, up: V3(-1, 0, 0), t0: t0, t1: t1)
-            tp = q; tailBones.append(flat(q))
+            tp = q; tailBones.append(flat(q)); tailPts.append((q, rad(t1), t1))
             // Curls more towards the tip, with a slow wave running down it.
             let u = Float(i) / Float(n - 1), share = 7 / Float(n) * (0.55 + 0.9 * u)
             el += pose.tailCurl * 1.16 * share; sd += (pose.tailSideCurl + pose.tailWave * sin(time * 3.2 - u * 3.4)) * share
+        }
+    }
+
+    // Crests:锯齿背刺, stegosaur plates, triceratops frill and horns.
+    let crest = s.resolvedCrest
+    if crest != .none {
+        let sideAxis = V3(0, 1, 0)
+        func backAt(_ t: Float) -> (p: V3, up: V3, r: Float) {
+            let c = simd_mix(pose.hip, pose.chest, V3(repeating: t))
+            let r = mix(hr, cr, t)
+            return (c + dorsal * r * 0.86, dorsal, r)
+        }
+        switch crest {
+        case .spikes:
+            let small = s.animal == .pinkdino
+            let count = 7
+            for i in 0..<count {
+                let t = 0.02 + Float(i) / Float(count - 1) * 0.98
+                let b = backAt(t)
+                let h: Float = (small ? 6.5 : 9.5) * (0.75 + 0.25 * sin(.pi * t))
+                let base = b.p - b.up * 1.5
+                add(base, (small ? 3.0 : 3.8), base + b.up * h - axis * h * 0.35, 0.5, .spike, k: 0.6, up: sideAxis)
+            }
+            // Spikes continue down the tail.
+            for i in stride(from: 2, to: tailPts.count - 1, by: 2) {
+                let tp0 = tailPts[i]
+                let h: Float = (small ? 5.5 : 8) * (1 - tp0.t * 0.7)
+                let base = tp0.p + V3(0, 0, tp0.r * 0.8)
+                add(base, small ? 2.4 : 3.0, base + V3(-h * 0.3, 0, h), 0.4, .spike, k: 0.5, up: sideAxis)
+            }
+            // Small neck spikes up to the head.
+            for i in 0..<2 {
+                let c = simd_mix(pose.chest, pose.head, V3(repeating: 0.25 + Float(i) * 0.3))
+                add(c + dorsal * cr * 0.6, 2.6, c + dorsal * (cr * 0.6 + (small ? 4.5 : 6.5)) - axis * 2, 0.4, .spike, k: 0.5, up: sideAxis)
+            }
+        case .plates:
+            let count = 6
+            for i in 0..<count {
+                let t = 0.0 + Float(i) / Float(count - 1) * 1.0
+                let b = backAt(t)
+                let h: Float = 25 * (0.6 + 0.4 * sin(.pi * (0.15 + 0.8 * t)))
+                for side in [Float(1), -1] {
+                    let base = b.p - b.up * 2 + sideAxis * side * 3.2 - axis * Float(i % 2) * 1.5
+                    let tip = base + b.up * h - axis * 1.5 + sideAxis * side * 1.2
+                    add(base, 7.0, tip, 1.2, .plate, k: 0.4, up: sideAxis)
+                }
+            }
+            for i in stride(from: 3, to: tailPts.count - 2, by: 3) {
+                let q = tailPts[i]
+                for side in [Float(1), -1] {
+                    let base = q.p + V3(0, side * 2.2, q.r * 0.75)
+                    add(base, 4.6, base + V3(-1, side * 0.6, 13 * (1 - q.t * 0.5)), 0.9, .plate, k: 0.4, up: sideAxis)
+                }
+            }
+            // Tail-end thagomizer spikes.
+            if let last = tailPts.last {
+                for side in [Float(1), -1] {
+                    add(last.p, 1.8, last.p + V3(-7, side * 5, 4), 0.4, .spike, k: 0.3, up: sideAxis)
+                }
+            }
+        case .frill:
+            // Fan-shaped neck shield behind the skull.
+            let root = H(-8, 0, 1)
+            let rays = 11
+            for i in 0..<rays {
+                let a = -0.22 * .pi + Float(i) / Float(rays - 1) * 1.44 * .pi
+                let reach: Float = 21 + 7 * sin(Float(i) / Float(rays - 1) * .pi)
+                let tip = root - F * 6 + L * cos(a) * reach + U * (sin(a) * reach * 0.95 + 3)
+                add(root, 10, tip, 5.0, .frill, k: 8, up: F)
+            }
+            // Scalloped bumps along the frill rim.
+            for i in 0..<7 {
+                let a = 0.05 * .pi + Float(i) / 6 * 0.9 * .pi
+                let reach: Float = 27 + 6 * sin(Float(i) / 6 * .pi)
+                let tip = root - F * 6 + L * cos(a) * reach + U * (sin(a) * reach * 0.95 + 3)
+                add(tip, 3.4, tip - F * 0.5, 3.2, .horn, k: 1.5, up: F)
+            }
+            // Two brow horns and one nose horn.
+            for side in [Float(1), -1] {
+                add(H(4, side * 6.5, 8), 3.8, H(14, side * 9.5, 27), 0.6, .horn, k: 0.5, up: F)
+            }
+            add(H(16, 0, -3), 3.4, H(22, 0, 7), 0.5, .horn, k: 0.5, up: F)
+        default: break
         }
     }
 
@@ -182,6 +287,9 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     out.u.p1 = SIMD4(Float(s.pattern.rawValue), 3.4 * s.outlineWidth, eyes.rawValue, pose.eyeOpen)
     out.u.p2 = SIMD4(pose.mouth, spinner, s.nose ? 1 : 0, s.eyeSize)
     out.u.p3 = SIMD4(0.17 * shadow, s.pupilSize, Float(Animal.allCases.firstIndex(of: s.animal)!), 0)
+    let tailCode: Float = [.classic: 0, .puff: 1, .ringed: 2, .dino: 3][tailKind] ?? 0
+    let crestCode: Float = [.none: 0, .spikes: 1, .plates: 2, .frill: 3][crest] ?? 0
+    out.u.p4 = SIMD4(Float(s.pattern.rawValue), tailCode, crestCode, 0)
     out.u.view.z = Float(out.prims.count); out.u.view.w = time
     out.head = V2(hc.x, hc.y)
     let e1 = flat(H(-4, 13, 38)), e2 = flat(H(-4, -13, 38))

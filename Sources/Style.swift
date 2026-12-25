@@ -2,7 +2,7 @@ import AppKit
 import simd
 
 enum Animal: String, Codable, CaseIterable, Identifiable {
-    case cat, fox, bunny, bear, dog, picture
+    case cat, fox, bunny, bear, dog, picture, panda, redpanda, trex, triceratops, stegosaurus, pinkdino
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -12,6 +12,32 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .bear: return "棕熊 · Bear"
         case .dog: return "小狗 · Dog"
         case .picture: return "表情/图片 · Emoji"
+        case .panda: return "大熊猫 · Giant Panda"
+        case .redpanda: return "小熊猫 · Red Panda"
+        case .trex: return "霸王龙 · T-Rex"
+        case .triceratops: return "三角龙 · Triceratops"
+        case .stegosaurus: return "剑龙 · Stegosaurus"
+        case .pinkdino: return "糖果粉恐龙 · Pink Dino"
+        }
+    }
+    var isDino: Bool { self == .trex || self == .triceratops || self == .stegosaurus || self == .pinkdino }
+    var isPanda: Bool { self == .panda || self == .redpanda }
+    /// Tail used when the style leaves the tail type on "follow species".
+    var defaultTail: TailKind {
+        switch self {
+        case .bunny, .bear, .panda: return .puff
+        case .redpanda: return .ringed
+        case .trex, .triceratops, .stegosaurus, .pinkdino: return .dino
+        default: return .classic
+        }
+    }
+    /// Back / head crest used when the style leaves the crest on "follow species".
+    var defaultCrest: Crest {
+        switch self {
+        case .trex, .pinkdino: return .spikes
+        case .stegosaurus: return .plates
+        case .triceratops: return .frill
+        default: return .none
         }
     }
     var word: String {
@@ -22,15 +48,40 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .bear: return "ROAR!"
         case .dog: return "WOOF!"
         case .picture: return "HEY!"
+        case .panda: return "MUNCH!"
+        case .redpanda: return "CHIRP!"
+        case .trex: return "RAWR!"
+        case .triceratops: return "STOMP!"
+        case .stegosaurus: return "GROWL!"
+        case .pinkdino: return "MEEP!"
         }
     }
 }
 
 enum Pattern: Int, Codable, CaseIterable, Identifiable {
-    case solid, tabby, tuxedo, patches, points, spots
+    case solid, tabby, tuxedo, patches, points, spots, panda, redpanda, belly
     var id: Int { rawValue }
     var label: String {
-        ["纯色 · Solid", "虎斑 · Tabby", "燕尾 · Tuxedo", "三花斑块 · Patches", "重点色 · Points", "波点 · Spots"][rawValue]
+        ["纯色 · Solid", "虎斑 · Tabby", "燕尾 · Tuxedo", "三花斑块 · Patches", "重点色 · Points", "波点 · Spots",
+         "熊猫黑白 · Panda", "小熊猫面纹 · Red Panda", "恐龙肚皮 · Dino belly"][rawValue]
+    }
+}
+
+/// Tail shape. "auto" follows the species, so older saved styles keep their original tail.
+enum TailKind: String, Codable, CaseIterable, Identifiable {
+    case auto, classic, puff, ringed, dino
+    var id: String { rawValue }
+    var label: String {
+        ["auto": "跟随物种 · Auto", "classic": "经典长尾 · Classic", "puff": "圆球短尾 · Round puff", "ringed": "环纹蓬松尾 · Ringed bushy", "dino": "恐龙粗尾 · Dino tail"][rawValue]!
+    }
+}
+
+/// Back spikes, stegosaur plates or triceratops frill. "auto" follows the species.
+enum Crest: String, Codable, CaseIterable, Identifiable {
+    case auto, none, spikes, plates, frill
+    var id: String { rawValue }
+    var label: String {
+        ["auto": "跟随物种 · Auto", "none": "无 · None", "spikes": "锯齿背刺 · Dino spikes", "plates": "剑龙背板 · Stego plates", "frill": "三角龙颈盾与角 · Frill & horns"][rawValue]!
     }
 }
 
@@ -69,6 +120,12 @@ struct Style: Codable, Identifiable, Equatable {
     var word = "MEOW!"
     var emoji = "🐸"
     var imageFile: String? = nil
+    var tailKind: TailKind = .auto
+    var crest: Crest = .auto
+
+    var resolvedTail: TailKind { tailKind == .auto ? animal.defaultTail : tailKind }
+    var resolvedCrest: Crest { crest == .auto ? animal.defaultCrest : crest }
+
 
     static let zhNames: [String: String] = [
         "midnight": "午夜黑猫",
@@ -82,7 +139,13 @@ struct Style: Codable, Identifiable, Equatable {
         "bear": "蜂蜜棕熊",
         "puppy": "奶斑小狗",
         "santa": "圣诞黑喵",
-        "frog": "萌蛙表情"
+        "frog": "萌蛙表情",
+        "panda": "大熊猫",
+        "redpanda": "小熊猫",
+        "trex": "霸王龙",
+        "triceratops": "三角龙",
+        "stegosaurus": "剑龙",
+        "pinkdino": "糖果粉恐龙"
     ]
 
     var displayName: String {
@@ -107,6 +170,12 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "puppy", name: "Puppy", animal: .dog, pattern: .patches, fur: "FFF4E2", fur2: "A86A3D", eye: "2A1B12", pupil: "1B110B", pupilSize: 0.9, outline: "CDB79C", inner: "A86A3D", nose: true, accessory: .collar, accessoryColor: "3E8EDE", word: "WOOF!"),
         Style(id: "santa", name: "Santa Paws", fur: "050505", accessory: .santa),
         Style(id: "frog", name: "Emoji", animal: .picture, word: "RIBBIT!", emoji: "🐸"),
+        Style(id: "panda", name: "Giant Panda", animal: .panda, pattern: .panda, fur: "F8F6F1", fur2: "1B1B1D", eye: "F6F1E4", pupil: "0A0A0A", pupilSize: 0.62, eyeSize: 0.92, outline: "D6D3CC", inner: "2A2A2C", nose: true, accent: "7BC67E", accessoryColor: "1B1B1D", chub: 1.3, head: 1.1, ears: 1.0, tail: 0.9, word: "MUNCH!"),
+        Style(id: "redpanda", name: "Red Panda", animal: .redpanda, pattern: .redpanda, fur: "C8552A", fur2: "4A2418", eye: "3A2218", pupil: "140A06", pupilSize: 0.88, eyeSize: 1.0, outline: "F4E6D4", inner: "F8EBDD", nose: true, accent: "F2B35E", accessoryColor: "4A2418", chub: 0.96, head: 1.04, ears: 1.08, tail: 1.2, fluff: 2.3, word: "CHIRP!"),
+        Style(id: "trex", name: "T-Rex", animal: .trex, pattern: .belly, fur: "3F9A4E", fur2: "F1DE7A", eye: "F6C945", pupil: "141414", pupilSize: 0.8, outline: "EAF5E4", inner: "2E7A3C", nose: true, accent: "F1DE7A", accessoryColor: "2C6E3A", chub: 1.14, head: 1.1, tail: 1.15, word: "RAWR!"),
+        Style(id: "triceratops", name: "Triceratops", animal: .triceratops, pattern: .belly, fur: "6E8C9E", fur2: "F2E6CC", eye: "2B2B30", pupil: "101014", pupilSize: 0.86, eyeSize: 0.9, outline: "E8EEF1", inner: "D9C7A4", nose: true, accent: "F2E6CC", accessoryColor: "E9D7B0", chub: 1.24, head: 1.06, tail: 0.85, word: "STOMP!"),
+        Style(id: "stegosaurus", name: "Stegosaurus", animal: .stegosaurus, pattern: .belly, fur: "E39A3B", fur2: "F8E3B0", eye: "3A2414", pupil: "160C06", pupilSize: 0.86, eyeSize: 0.92, outline: "FBF0DC", inner: "C9702A", nose: true, accent: "C9702A", accessoryColor: "B5532A", chub: 1.18, head: 0.98, tail: 1.1, word: "GROWL!"),
+        Style(id: "pinkdino", name: "Pink Dino", animal: .pinkdino, pattern: .belly, fur: "F5A9C6", fur2: "FFF1E6", eye: "4A2A3A", pupil: "1E0E18", pupilSize: 0.9, eyeSize: 1.12, outline: "FFF6FA", inner: "F7C6DA", nose: true, accent: "C9B3F0", accessoryColor: "C3AAEE", chub: 1.08, head: 1.12, tail: 0.95, word: "MEEP!"),
     ]
     var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
 
@@ -115,7 +184,7 @@ struct Style: Codable, Identifiable, Equatable {
         var s = Style()
         s.id = UUID().uuidString
         s.name = ["饼干 Biscuit", "像素 Pixel", "麻薯 Mochi", "面条 Noodle", "华夫 Waffles", "酸瓜 Pickle", "彗星 Comet", "橄榄 Olive", "豆腐 Tofu", "闪电 Ziggy"].randomElement()!
-        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog].randomElement()!
+        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .panda, .redpanda, .trex, .triceratops, .stegosaurus, .pinkdino].randomElement()!
         s.word = s.animal.word
         s.pattern = Pattern.allCases.randomElement()!
         let h = CGFloat.random(in: 0...1), dark = Bool.random()
@@ -133,6 +202,46 @@ struct Style: Codable, Identifiable, Equatable {
         s.ears = .random(in: 0.8...1.25); s.tail = .random(in: 0.7...1.2)
         s.fluff = s.animal == .fox ? 2.4 : .random(in: 0.9...1.9)
         return s
+    }
+}
+
+extension Style {
+    private enum CodingKeys: String, CodingKey {
+        case id, name, animal, pattern, fur, fur2, eye, pupil, pupilSize, eyeSize, outline, outlineWidth, inner, nose, accent
+        case accessory, accessoryColor, chub, head, ears, tail, fluff, word, emoji, imageFile, tailKind, crest
+    }
+
+    /// Styles saved before the panda and dinosaur update have no tailKind / crest, so missing keys fall back to defaults.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Style()
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? d.id
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? d.name
+        animal = try c.decodeIfPresent(Animal.self, forKey: .animal) ?? d.animal
+        pattern = try c.decodeIfPresent(Pattern.self, forKey: .pattern) ?? d.pattern
+        fur = try c.decodeIfPresent(String.self, forKey: .fur) ?? d.fur
+        fur2 = try c.decodeIfPresent(String.self, forKey: .fur2) ?? d.fur2
+        eye = try c.decodeIfPresent(String.self, forKey: .eye) ?? d.eye
+        pupil = try c.decodeIfPresent(String.self, forKey: .pupil) ?? d.pupil
+        pupilSize = try c.decodeIfPresent(Float.self, forKey: .pupilSize) ?? d.pupilSize
+        eyeSize = try c.decodeIfPresent(Float.self, forKey: .eyeSize) ?? d.eyeSize
+        outline = try c.decodeIfPresent(String.self, forKey: .outline) ?? d.outline
+        outlineWidth = try c.decodeIfPresent(Float.self, forKey: .outlineWidth) ?? d.outlineWidth
+        inner = try c.decodeIfPresent(String.self, forKey: .inner) ?? d.inner
+        nose = try c.decodeIfPresent(Bool.self, forKey: .nose) ?? d.nose
+        accent = try c.decodeIfPresent(String.self, forKey: .accent) ?? d.accent
+        accessory = try c.decodeIfPresent(Accessory.self, forKey: .accessory) ?? d.accessory
+        accessoryColor = try c.decodeIfPresent(String.self, forKey: .accessoryColor) ?? d.accessoryColor
+        chub = try c.decodeIfPresent(Float.self, forKey: .chub) ?? d.chub
+        head = try c.decodeIfPresent(Float.self, forKey: .head) ?? d.head
+        ears = try c.decodeIfPresent(Float.self, forKey: .ears) ?? d.ears
+        tail = try c.decodeIfPresent(Float.self, forKey: .tail) ?? d.tail
+        fluff = try c.decodeIfPresent(Float.self, forKey: .fluff) ?? d.fluff
+        word = try c.decodeIfPresent(String.self, forKey: .word) ?? d.word
+        emoji = try c.decodeIfPresent(String.self, forKey: .emoji) ?? d.emoji
+        imageFile = try c.decodeIfPresent(String.self, forKey: .imageFile)
+        tailKind = try c.decodeIfPresent(TailKind.self, forKey: .tailKind) ?? .auto
+        crest = try c.decodeIfPresent(Crest.self, forKey: .crest) ?? .auto
     }
 }
 

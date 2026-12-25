@@ -57,8 +57,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         m.addItem(.separator())
 
         // Characters submenu (12 built-ins + custom)
-        let styles = NSMenuItem(title: "切换角色（12 预设 + 自定义）", action: nil, keyEquivalent: ""), sub = NSMenu()
+        let styles = NSMenuItem(title: "切换角色（18 预设 + 自定义）", action: nil, keyEquivalent: ""), sub = NSMenu()
+        func header(_ t: String) { let h = NSMenuItem(title: t, action: nil, keyEquivalent: ""); h.isEnabled = false; sub.addItem(h) }
+        var group = ""
         for s in model.all {
+            let g0 = !s.isBuiltin ? "自定义 · Custom" : (s.animal.isDino ? "恐龙 · Dinosaurs" : (s.animal.isPanda ? "熊猫 · Pandas" : "猫咪与萌宠 · Cats & Friends"))
+            if g0 != group { if !group.isEmpty { sub.addItem(.separator()) }; header(g0); group = g0 }
             let i = NSMenuItem(title: s.displayName, action: #selector(pick(_:)), keyEquivalent: "")
             i.target = self; i.representedObject = s.id; i.state = s.id == model.selected ? .on : .off
             let g = Thumbs.image(s).copy() as! NSImage; g.size = NSSize(width: 26, height: 26); i.image = g
@@ -129,6 +133,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
 let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--sheet"), args.count > i + 1 { Still.sheet(args[i + 1]); exit(0) }
+if let i = args.firstIndex(of: "--chars"), args.count > i + 1 { Still.chars(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--icon"), args.count > i + 2 { if let g = Still.appIcon(Style.builtins[0], px: Int(args[i + 1])!) { Still.png(g, args[i + 2]) }; exit(0) }
 if args.contains("--logictest") { exit(SelfTest.logic() ? 0 : 1) }
 let app = NSApplication.shared, delegate = App()

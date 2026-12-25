@@ -554,7 +554,7 @@ struct WorkshopTab: View {
     private var gallery: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("12 个内置预设 & 自定义角色（点选即实时应用到桌面）").font(.system(size: 12.5, weight: .bold))
+                Text("18 个内置预设（猫咪 · 萌宠 · 熊猫 · 恐龙）& 自定义角色，点选即实时应用到桌面").font(.system(size: 12.5, weight: .bold))
                 Spacer()
                 Button("随机惊喜") { model.add(.random()) }.buttonStyle(Pill())
                 Button("复制当前角色") { model.duplicate() }.buttonStyle(Pill())
@@ -595,7 +595,7 @@ struct StyleEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text("名称"); TextField("角色名", text: bind(\.name)).textFieldStyle(.roundedBorder) }
             if s.isBuiltin { Text("修改任意参数将自动创建你的专属副本并实时应用。").font(.system(size: 11)).foregroundStyle(.secondary) }
-            Picker("物种", selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 } } })) {
+            Picker("物种", selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 }; $0.tailKind = .auto; $0.crest = .auto; if a == .panda { $0.pattern = .panda } else if a == .redpanda { $0.pattern = .redpanda } else if a.isDino { $0.pattern = .belly } else if old.isPanda || old.isDino { $0.pattern = .solid } } })) {
                 ForEach(Animal.allCases) { Text($0.label).tag($0) }
             }
             if pic {
@@ -610,16 +610,20 @@ struct StyleEditor: View {
                 title("毛色与花纹")
                 Picker("花纹", selection: bind(\.pattern)) { ForEach(Pattern.allCases) { Text($0.label).tag($0) } }
                 color("主毛色", \.fur)
-                if s.pattern != .solid || s.animal == .bear { color("副毛色", \.fur2) }
+                if s.pattern != .solid || s.animal == .bear { color(s.pattern == .panda ? "黑色斑块" : (s.pattern == .belly ? "肚皮颜色" : "副毛色"), \.fur2) }
                 color("耳内色", \.inner)
                 title("眼型与五官")
                 color("虹膜颜色", \.eye); color("瞳孔颜色", \.pupil)
                 slider("眼睛大小", \.eyeSize, 0.6...1.4); slider("瞳孔大小", \.pupilSize, 0.3...0.95)
-                if s.animal == .cat || s.animal == .bunny || s.animal == .bear { Toggle("显示鼻子", isOn: bind(\.nose)) }
+                if s.animal != .fox && s.animal != .dog && s.animal != .picture { Toggle("显示鼻子", isOn: bind(\.nose)) }
                 title("耳型 · 尾型 · 体型")
                 slider("圆润体型", \.chub, 0.8...1.35); slider("头部比例", \.head, 0.8...1.25)
                 slider("耳朵比例", \.ears, 0.5...1.5); slider("尾巴长度", \.tail, 0.4...1.3)
-                if s.animal != .bunny && s.animal != .bear { slider("尾巴蓬松", \.fluff, 0.8...3) }
+                Picker("尾型", selection: bind(\.tailKind)) { ForEach(TailKind.allCases) { Text($0.label).tag($0) } }
+                if s.resolvedTail != .puff { slider("尾巴蓬松", \.fluff, 0.8...3) }
+                title("背饰 · 头饰")
+                Picker("背刺/背板/颈盾", selection: bind(\.crest)) { ForEach(Crest.allCases) { Text($0.label).tag($0) } }
+                if s.resolvedCrest != .none && s.accessory == .none { color("背饰颜色", \.accessoryColor) }
                 title("配饰")
                 Picker("穿戴", selection: bind(\.accessory)) { ForEach(Accessory.allCases) { Text($0.label).tag($0) } }
                 if s.accessory != .none { color("配饰颜色", \.accessoryColor) }
