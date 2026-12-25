@@ -198,7 +198,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         if (pat < 6 || pat == 9 || pat == 10) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
         else if (pat == 8) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
         if (part == 17) {                                           // fins & flippers
-            if (u.p3.z == 15) {
+            if (u.p3.z == 15 || u.p3.z == 19 || u.p3.z == 20 || u.p3.z == 21) {
                 col = u.fur.rgb * mix(.84, 1.06, clamp(nrm.y * .5 + .6, 0.0, 1.0));
             } else if (u.p3.z == 16) {
                 col = mix(u.fur.rgb, u.fur2.rgb, .55) * mix(.86, 1.05, clamp(nrm.y * .5 + .6, 0.0, 1.0));
@@ -207,6 +207,29 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
                 float ray = abs(fract(T * 6.0 + part) - .5) * 2;
                 col = mix(col, u.fur.rgb, smoothstep(.35, .0, ray) * 0.35);
             }
+        }
+        if (u.p3.z == 19) {                                         // emperor penguin: crisp snow belly + golden neck patches
+            if (part == 0 || part == 1) {
+                float belly = smoothstep(-.05, -.28, dorsal);
+                col = mix(u.fur.rgb, u.fur2.rgb, belly);
+                // Golden-yellow gradient cheek/neck patch on upper chest sides
+                float neckPatch = smoothstep(.55, .82, T) * smoothstep(-.35, -.05, dorsal) * (1.0 - smoothstep(.22, .45, dorsal));
+                col = mix(col, u.acc.rgb, neckPatch * .85);
+            }
+            if (isHead && hh > 0) {
+                // Keep penguin crown jet black, add golden ear-side patches on lower cheeks
+                col = u.fur.rgb;
+                float cheek = (1.0 - smoothstep(.22, .38, length(float2((abs(l) - .62) * 1.15, (uu + .34) * 1.1)))) * step(-.1, f);
+                col = mix(col, u.acc.rgb, cheek * .92);
+            }
+        }
+        if (u.p3.z == 22 && isHead && hh > 0 && f > 0) {            // owl: signature pale-cream heart/double-circle facial disc
+            float dEyeL = length(float2((l + .36) * .95, (uu - .02) * 1.05));
+            float dEyeR = length(float2((l - .36) * .95, (uu - .02) * 1.05));
+            float disc = 1.0 - smoothstep(.42, .50, min(dEyeL, dEyeR));
+            float rimDisc = (1.0 - smoothstep(.48, .55, min(dEyeL, dEyeR))) * (1.0 - disc);
+            col = mix(col, u.fur2.rgb, disc * .95);
+            col = mix(col, u.acc.rgb, rimDisc * .55);
         }
         if (u.p3.z == 15 && (part == 0 || part == 1)) {             // shark gill slits behind the head
             float gillBand = smoothstep(.62, .68, T) * (1.0 - smoothstep(.86, .92, T));
@@ -243,11 +266,22 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     }
     else if (part == 20) col = u.acc.rgb * mix(.82, 1.02, clamp(nrm.y * .5 + .6, 0.0, 1.0));   // wattle
     else if (part == 21) {                                                                             // tail plumes
-        float3 plumeC = u.p3.z == 13 ? mix(u.fur.rgb, u.acc.rgb, .35) : mix(u.fur.rgb, u.fur2.rgb, .45);
+        float3 plumeC = u.p3.z == 13 ? mix(u.fur.rgb, u.acc.rgb, .35) : (u.p3.z == 22 ? u.acc.rgb : mix(u.fur.rgb, u.fur2.rgb, .45));
         col = plumeC * mix(.82, 1.10, clamp(nrm.y * .5 + .6, 0.0, 1.0));
         // The barbs of a feather read as faint lengthwise streaks.
         float barb = abs(fract(T * 9.0) - .5) * 2;
         col = mix(col, u.fur.rgb, smoothstep(.42, .0, barb) * .30);
+    } else if (part == 22) {                                                                           // sea turtle domed carapace shell
+        float shadeK = mix(.82, 1.08, clamp(nrm.y * .5 + .6, 0.0, 1.0));
+        float2 sg = float2(T * 4.2, dorsal * 3.0 + 4.0);
+        float row = floor(sg.y);
+        float2 so = fract(sg + float2(fmod(row, 2.0) * .5, 0.0)) - .5;
+        float scuteEdge = smoothstep(.38, .47, max(abs(so.x) * 1.1, abs(so.y) * 1.1));
+        float3 baseShell = mix(u.acc.rgb, u.acc.rgb * .62, scuteEdge * .65);
+        float rimGold = smoothstep(-.15, -.45, dorsal);
+        col = mix(baseShell, u.fur2.rgb, rimGold * .55) * shadeK;
+    } else if (part == 23) {                                                                           // capybara orange's tiny green leaf
+        col = float3(.24, .68, .28) * mix(.85, 1.12, clamp(nrm.y * .5 + .6, 0.0, 1.0));
     }
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * mix(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
 
@@ -264,6 +298,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         float2 e = float2(abs(l) - ex, uu - .03) / es; float fw = max(aa / u.headC.w / es * 1.1 / max(.3, abs(f)), .02);
         if (abs(l) < 1) {
             int mode = int(u.p1.z); float open = u.p1.w;
+            if (u.p3.z == 17 && mode == 0) open = min(open, .54);
             if (mode == 0 && open < .25) mode = 2;
             if (mode == 0) {
                 float2 g = float2(e.x, e.y / mix(.4, 1.0, open)); float r = length(g);
@@ -301,7 +336,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         }
     }
     if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4) && isHead && vF.z > -.25) { // nose, sits on the muzzle tip
-        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : (u.p3.z == 16 ? 1.08 : .97)));
+        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : (u.p3.z == 16 ? 1.08 : (u.p3.z == 17 ? 1.24 : (u.p3.z == 18 ? 1.28 : .97)))));
         float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (reach > 1.05 ? .24 : .26)) * u.headC.w;
         float2 g = (p - c) / u.headC.w; float3 nc = (reach > 1.05 || u.p3.z == 16) ? float3(.1, .09, .09) : float3(.93, .50, .55);
         float w2 = (reach > 1.05 ? .15 : .085) * max(.55, abs(vF.z)), h2 = reach > 1.05 ? .11 : .06;

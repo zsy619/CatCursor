@@ -36,9 +36,13 @@ final class CatView: NSView {
         arrange()
         a.isFish = s.animal.isFish
         a.isShark = s.animal.isShark
+        a.isDolphin = s.animal == .dolphin
         a.isSeal = s.animal.isSeal
+        a.isTurtle = s.animal == .turtle
         a.isBird = s.animal.isBird
         a.birdIsGoose = s.animal == .goose
+        a.birdIsPenguin = s.animal == .penguin
+        a.birdIsOwl = s.animal == .owl
         let f = buildRig(a.pose, style: s, heading: a.heading + a.spin, eyes: a.eyes, spinner: a.act == .loading ? frac(a.time * 1.1) : -1, time: a.time, bones: bones && s.animal != .picture)
         let pic = s.animal == .picture
         metal.isHidden = pic; sticker.isHidden = !pic; stickerShadow.isHidden = !pic

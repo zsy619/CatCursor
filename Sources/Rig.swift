@@ -26,7 +26,7 @@ struct Uniforms {
     var bbox = SIMD4<Float>()       // union screen bounds x0,y0,x1,y1
     var viewport = SIMD4<Float>()    // visible area in canvas units (w, h, 0, 0)
 }
-enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, spike, plate, frill, horn, fin, comb, beak, wattle, plume }
+enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, spike, plate, frill, horn, fin, comb, beak, wattle, plume, shell, leaf }
 
 struct RigFrame {
     var prims: [Prim] = []
@@ -44,7 +44,13 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     // The bone chains are only needed for the "Show Bones" overlay, so they are not
     // computed at all in the normal render path.
     out.wantBones = bones
-    let pose = poseIn
+    var pose = poseIn
+    if s.animal == .corgi {
+        pose.hip.z = max(14, pose.hip.z - 8.5)
+        pose.chest.z = max(15, pose.chest.z - 8.0)
+        pose.head.z = max(24, pose.head.z - 7.5)
+        pose.hip.x -= 3.5; pose.chest.x += 2.5; pose.head.x += 2.0
+    }
     let ch = cos(heading), sh = sin(heading)
     let cx = cos(pose.rollX), sx = sin(pose.rollX), cy = cos(pose.rollY), sy = sin(pose.rollY)
     let pivot: Float = 23
@@ -117,7 +123,14 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     if s.animal.isBird {
         // Birds have proportionally smaller, rounder heads than mammals.
         if s.animal == .goose { add(H(-2, 0, 1), 10.2 * hs, H(3, 0, -1.5), 9.2 * hs, .head, k: 5, up: U) }
+        else if s.animal == .penguin { add(H(-1.5, 0, 2), 14.5 * hs, H(2.5, 0, -2), 13.8 * hs, .head, k: 6, up: U) }
+        else if s.animal == .owl { add(H(-1, 0, 2), 16.5 * hs, H(2.5, 0, -2), 15.8 * hs, .head, k: 7, up: U) }
         else { add(H(-1.5, 0, 1.5), 12.5 * hs, H(3, 0, -2.5), 11 * hs, .head, k: 6, up: U) }
+    } else if s.animal == .dolphin {
+        // Rounded dolphin melon forehead
+        add(H(-2, 0, 2.5), 16.2 * hs, H(5.5, 0, 0.5), 13.0 * hs, .head, k: 7, up: U)
+    } else if s.animal == .turtle {
+        add(H(-1, 0, 1.5), 12.8 * hs, H(3, 0, -1.5), 11.4 * hs, .head, k: 6, up: U)
     } else if s.animal == .shark {
         add(H(-2, 0, 1.5), 16.5 * hs, H(4, 0, -2.5), 13.5 * hs, .head, k: 7, up: U)
     } else if s.animal == .seal {
@@ -148,6 +161,32 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(H(7.5, 0, -5.5), 8.0 * hs, H(14.5, 0, -6.5), 6.0 * hs, .muzzle, k: 3.0, up: U)
         for side in [Float(1), -1] {
             add(H(8.5, side * 3.8, -6.5), 5.2 * hs, H(12.5, side * 4.5, -7.2), 4.6 * hs, .muzzle, k: 2.5, up: U)
+        }
+    }
+    if s.animal == .capybara {
+        // Iconic boxy/long chill capybara snout + a tangerine with a tiny green leaf on its head!
+        add(H(6.5, 0, -2.5), 12.2 * hs, H(20.0, 0, -4.5), 9.4 * hs, .muzzle, k: 4.5, up: U)
+        let orange = H(-1.0, 0, 19.2)
+        add(orange, 6.2 * hs, orange + U * 0.9 * hs, 6.0 * hs, .acc, k: 0.8, up: U)
+        add(orange + U * 5.8 * hs, 1.4 * hs, orange + U * 8.4 * hs + L * 4.4 * hs, 1.8 * hs, .leaf, k: 0.6, up: U)
+    }
+    if s.animal == .corgi {
+        add(H(7.5, 0, -5.5), 9.5 * hs, H(19.0, 0, -6.8), 5.2 * hs, .muzzle, k: 4.0, up: U)
+    }
+    if s.animal == .dolphin {
+        // Slender smiling bottlenose dolphin rostrum jutting cleanly below the melon forehead.
+        add(H(9.5, 0, -4.8), 5.5 * hs, H(29.0, 0, -6.2), 2.3 * hs, .muzzle, k: 2.2, up: U)
+    }
+    if s.animal == .penguin {
+        // Neat pointed orange penguin beak.
+        add(H(9.5, 0, -2.2), 4.6 * hs, H(22.0, 0, -5.5), 0.9 * hs, .beak, k: 1.2, up: U)
+    }
+    if s.animal == .owl {
+        // Small sharp yellow owl beak tucked neatly between the big golden eyes.
+        add(H(11.0, 0, -2.5), 3.4 * hs, H(17.5, 0, -6.8), 0.7 * hs, .beak, k: 1.0, up: U)
+        // Two perky owl ear tufts (plumicorns)
+        for side in [Float(1), -1] {
+            add(H(-1, side * 11.5, 11.5), 4.2 * hs, H(-3, side * 15.5, 20.5 * s.ears), 1.4 * hs, .plume, k: 1.8, up: F)
         }
     }
     if s.animal == .rooster {
@@ -194,8 +233,18 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             // tapers to a soft trailing tip that swishes with the swimming motion.
             let swing = sin(time * 3.2 + side * 1.7) * 2.2
             add(H(-2, side * 11, -4), 9.5 * e, H(-13 - 6 * back, side * (23 + swing), -10 - 5 * e), 3.4 * e, .fin, k: 4, up: F)
-        case .shark, .seal, .rooster, .goose:
-            break                                   // sharks, seals, and birds have no external ears
+        case .capybara:
+            // Small rounded ears set back high on the chill capybara head
+            add(H(-4.5, side * 11.5, 11.5), 5.0 * e, H(-6.5 - 3 * back, side * 13.5, 14.8), 4.4 * e, .ear, k: 2, up: F, side: side)
+        case .corgi:
+            // Iconic huge upright triangular corgi ears!
+            let tall = (29 - 6 * back) * e * (1 - pose.tuck * 0.45)
+            let mid = H(-2.5 - 4 * back, side * (12.5 + 2 * back), 9 + tall * 0.52)
+            let tip = H(-4.5 - 10 * back, side * (16.5 + 5 * back), 9 + tall)
+            add(H(-2, side * 9.5, 7), 11.5, mid, 7.6, .ear, k: 5, up: F, t0: 0, t1: 0.5, side: side)
+            add(mid, 7.6, tip, 1.8 + pose.tuck * 2.5, .ear, k: 4, up: F, t0: 0.5, t1: 1, side: side)
+        case .shark, .seal, .dolphin, .turtle, .rooster, .goose, .penguin, .owl:
+            break                                   // marine animals and birds have no external ears
         default:
             // Two bones, wide in the middle, for a leaf shape instead of a spike.
             let tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55)
@@ -223,7 +272,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             add(root, 3.6, ankle, 2.3, .beak, k: 2)
             add(ankle, 2.3, V3(paw.x, paw.y, max(paw.z, 1.6)), 2.0, .beak, k: 1.5)
             let fx = paw.x, fy = paw.y, fz: Float = 1.4
-            if s.animal == .goose {
+            if s.animal == .goose || s.animal == .penguin {
                 // Webbed foot: three toes joined by a flat web.
                 add(V3(fx - 1, fy, fz), 3.2, V3(fx + 9, fy, fz - 0.4), 4.6, .beak, k: 2)
                 for t in [Float(-1), 0, 1] { add(V3(fx + 1, fy, fz), 1.3, V3(fx + 10, fy + t * 4.2, fz - 0.5), 0.9, .beak, k: 1) }
@@ -265,6 +314,46 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         }
     }
 
+    if s.animal == .dolphin {
+        // Curved sleek dolphin pectoral flippers
+        let swing = sin(time * 3.8) * 2.2
+        for side in [Float(1), -1] {
+            let root = pose.chest + V3(3, side * (cr * 0.68), -6)
+            let mid = pose.chest + V3(-4, side * (cr * 0.90 + 10 * e), -11)
+            let tip = pose.chest + V3(-14, side * (cr * 0.90 + 17 * e + swing * side), -13)
+            add(root, 5.8 * e, mid, 4.0 * e, .fin, k: 2.8, up: V3(0, 0, 1))
+            add(mid, 4.0 * e, tip, 1.4 * e, .fin, k: 1.8, up: V3(0, 0, 1))
+        }
+    }
+
+    if s.animal == .turtle {
+        // Large domed emerald-green carapace shell riding over the torso
+        let shBack = pose.hip + V3(-4.5, 0, 5.0)
+        let shFront = pose.chest + V3(-3.5, 0, 5.5)
+        add(shBack, 19.0 * s.chub, shFront, 19.5 * s.chub, .shell, k: 4.5, up: dorsal)
+        for side in [Float(1), -1] {
+            add(shBack + V3(2, side * 9.0 * s.chub, -3.5), 11.0 * s.chub, shFront + V3(-1, side * 9.0 * s.chub, -3.5), 11.0 * s.chub, .shell, k: 4.0, up: dorsal)
+        }
+        // Wide flat paddle-shaped front flippers that row while moving
+        for (side, paw) in [(Float(1), pose.fl), (Float(-1), pose.fr)] {
+            let root = pose.chest + V3(5, side * (cr * 0.72), -4)
+            let fwd = (paw.x - 12) * 0.85
+            let lift = max(0, paw.z - 4) * 0.7
+            let mid = pose.chest + V3(2 + fwd, side * (cr * 0.95 + 13 * e), -7 + lift * 0.6)
+            let tip = pose.chest + V3(-8 + fwd * 1.1, side * (cr * 0.95 + 23 * e), -9 + lift)
+            add(root, 6.2 * e, mid, 5.4 * e, .fin, k: 3.0, up: V3(0, 0, 1))
+            add(mid, 5.4 * e, tip, 2.4 * e, .fin, k: 2.0, up: V3(0, 0, 1))
+            if out.wantBones { out.bones.append([flat(root), flat(mid), flat(tip)]) }
+        }
+        // Small trailing hind flippers
+        for (side, paw) in [(Float(1), pose.hl), (Float(-1), pose.hr)] {
+            let root = pose.hip + V3(-3, side * (hr * 0.68), -5)
+            let fwd = (paw.x + 14) * 0.5
+            let tip = pose.hip + V3(-14 + fwd, side * (hr * 0.85 + 9), -7)
+            add(root, 4.8, tip, 2.6, .fin, k: 2.5, up: V3(0, 0, 1))
+        }
+    }
+
     if s.animal == .seal {
         // Pair of flat, paddle-like front flippers that row while walking and wave on paw clicks.
         for (side, paw) in [(Float(1), pose.fl), (Float(-1), pose.fr)] {
@@ -280,14 +369,23 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     }
 
     if s.animal.isBird {
-        // Folded wings lying along the flanks, body-coloured. They lift a little while walking or running.
         let flap = (pose.fl.z + pose.fr.z) * 0.45
         for side in [Float(1), -1] {
-            let shoulder = pose.chest + V3(-1, side * (cr * 0.72), 3)
-            let mid = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + V3(0, side * (hr * 0.86), 1 + flap)
-            let tip = pose.hip + V3(-9, side * (hr * 0.62), -1 + flap * 1.4)
-            add(shoulder, 7.2, mid, 6.0, .body, k: 4, up: V3(0, side, 0), t0: 0, t1: 0.55, side: side)
-            add(mid, 6.0, tip, 2.4, .body, k: 2.5, up: V3(0, side, 0), t0: 0.55, t1: 1, side: side)
+            if s.animal == .penguin {
+                // Sleek black penguin flipper-wings hanging neatly at the sides
+                let shoulder = pose.chest + V3(0, side * (cr * 0.78), 2)
+                let mid = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + V3(1, side * (hr * 0.96 + flap * 0.7), 0 + flap)
+                let tip = pose.hip + V3(-1, side * (hr * 0.85 + flap * 1.2), -7 + flap * 1.5)
+                add(shoulder, 5.8, mid, 4.6, .fin, k: 2.5, up: V3(0, side, 0), t0: 0, t1: 0.55, side: side)
+                add(mid, 4.6, tip, 2.0, .fin, k: 2.0, up: V3(0, side, 0), t0: 0.55, t1: 1, side: side)
+            } else {
+                let wingPart: Part = s.animal == .owl ? .plume : .body
+                let shoulder = pose.chest + V3(-1, side * (cr * 0.72), 3)
+                let mid = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + V3(0, side * (hr * 0.86), 1 + flap)
+                let tip = pose.hip + V3(-9, side * (hr * 0.62), -1 + flap * 1.4)
+                add(shoulder, 7.2, mid, 6.0, wingPart, k: 4, up: V3(0, side, 0), t0: 0, t1: 0.55, side: side)
+                add(mid, 6.0, tip, 2.4, wingPart, k: 2.5, up: V3(0, side, 0), t0: 0.55, t1: 1, side: side)
+            }
         }
     }
     // Tail
@@ -334,6 +432,25 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(lMid, 3.2, lTip, 1.0, .fin, k: 1.5, up: V3(0, 0, 1))
         tailPts.append((uTip, 1.0, 1))
         tailBones.append(flat(ped)); tailBones.append(flat(uTip))
+    } else if s.animal == .dolphin {
+        // Horizontal crescent dolphin flukes (spread LEFT-RIGHT in Y, distinct from shark's vertical tail!)
+        let base = pose.hip + V3(-hr * 0.65, 0, 1)
+        let bob = sin(time * 5.0) * 5.5
+        let len = 24 * s.tail
+        let spread = 24 * s.tail
+        let ped = base + V3(-16, 0, bob * 0.45)
+        add(base, 11.0 * s.chub, ped, 4.4 * s.chub, .tail, k: 4)
+        for side in [Float(1), -1] {
+            let mid = ped + V3(-len * 0.45, side * spread * 0.55, bob * 0.85)
+            let tip = ped + V3(-len, side * spread, bob * 1.2)
+            add(ped, 4.5, mid, 3.8, .fin, k: 2.2, up: V3(0, 0, 1))
+            add(mid, 3.8, tip, 1.2, .fin, k: 1.5, up: V3(0, 0, 1))
+        }
+        tailBones.append(flat(ped)); tailBones.append(flat(ped + V3(-len, 0, bob)))
+    } else if s.animal == .turtle {
+        let base = pose.hip + V3(-hr * 0.85, 0, -2)
+        add(base, 4.2, base + V3(-9 * s.tail, 0, -2), 1.4, .tail, k: 2)
+        tailBones.append(flat(base + V3(-9 * s.tail, 0, -2)))
     } else if s.animal == .seal {
         // Tapered rear body ending in two flat, tucked horizontal hind flippers with a cute V-notch.
         let base = pose.hip + V3(-hr * 0.55, 0, -2)
@@ -366,6 +483,14 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
                 add(root, 2.1, mid, 1.9, .plume, k: 0.8, up: V3(0, 0, 1))
                 add(mid, 1.9, crestP, 1.5, .plume, k: 0.7, up: V3(0, 0, 1))
                 add(crestP, 1.5, tip, 0.55, .plume, k: 0.6, up: V3(0, 0, 1))
+            }
+        } else if s.animal == .penguin {
+            // Cute stubby black penguin tail
+            add(base + V3(2, 0, -3), 5.5, base + V3(-9, 0, -5), 2.2, .fin, k: 2.5)
+        } else if s.animal == .owl {
+            // Compact rounded owl tail feathers
+            for f in [Float(-1), 0, 1] {
+                add(base + V3(-1, f * 2.5, -2), 3.8, base + V3(-12, f * 5.0, -5), 2.0, .plume, k: 2.0, up: V3(0, 0, 1))
             }
         } else {
             // Goose: short, slightly upturned tail.
@@ -420,6 +545,15 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(trailRoot, 6.0 * s.ears, mid, 4.4 * s.ears, .fin, k: 2.8, up: V3(0, 1, 0))
         let d2 = pose.hip + V3(-4, 0, hr * 0.68)
         add(d2, 3.6, d2 + V3(-6, 0, 7.5), 1.0, .fin, k: 1.5, up: V3(0, 1, 0))
+    } else if s.animal == .dolphin {
+        // Graceful curved falcate dolphin dorsal fin
+        let base = simd_mix(pose.hip, pose.chest, V3(repeating: 0.45))
+        let r = mix(hr, cr, 0.45)
+        let root = base + V3(2, 0, 0) + dorsal * (r * 0.68)
+        let mid = base + V3(-4 * s.ears, 0, 0) + dorsal * (r * 0.68 + 13 * s.ears)
+        let tip = base + V3(-14 * s.ears, 0, 0) + dorsal * (r * 0.68 + 20 * s.ears)
+        add(root, 6.8 * s.ears, mid, 4.2 * s.ears, .fin, k: 3.0, up: V3(0, 1, 0))
+        add(mid, 4.2 * s.ears, tip, 1.3 * s.ears, .fin, k: 2.0, up: V3(0, 1, 0))
     }
 
     // Crests:锯齿背刺, stegosaur plates, triceratops frill and horns.

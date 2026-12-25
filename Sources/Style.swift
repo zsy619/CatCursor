@@ -2,7 +2,7 @@ import AppKit
 import simd
 
 enum Animal: String, Codable, CaseIterable, Identifiable {
-    case cat, fox, bunny, bear, dog, picture, panda, redpanda, trex, triceratops, stegosaurus, pinkdino, fish, rooster, goose, shark, seal
+    case cat, fox, bunny, bear, dog, picture, panda, redpanda, trex, triceratops, stegosaurus, pinkdino, fish, rooster, goose, shark, seal, capybara, corgi, penguin, dolphin, turtle, owl
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -23,6 +23,12 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .goose: return "鹅 · Goose"
         case .shark: return "鲨鱼 · Shark"
         case .seal: return "海豹 · Seal"
+        case .capybara: return "水豚 · Capybara"
+        case .corgi: return "柯基 · Corgi"
+        case .penguin: return "帝企鹅 · Penguin"
+        case .dolphin: return "海豚 · Dolphin"
+        case .turtle: return "海龟 · Sea Turtle"
+        case .owl: return "猫头鹰 · Owl"
         }
     }
     var isDino: Bool { self == .trex || self == .triceratops || self == .stegosaurus || self == .pinkdino }
@@ -31,15 +37,17 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
     var isShark: Bool { self == .shark }
     var isSeal: Bool { self == .seal }
     /// Ocean animals have no land legs: goldfish/tang, shark, and seal.
-    var isOcean: Bool { self == .fish || self == .shark || self == .seal }
+    var isOcean: Bool { self == .fish || self == .shark || self == .seal || self == .dolphin || self == .turtle }
+    /// Ocean & polar menu group (includes penguin).
+    var isOceanOrPolar: Bool { isOcean || self == .penguin }
     /// Fluid swimmers share a horizontal S-wave swimming gait.
-    var isSwimmer: Bool { self == .fish || self == .shark }
-    /// Birds share a body plan: two legs, a beak, wings and a fan of tail feathers.
-    var isBird: Bool { self == .rooster || self == .goose }
+    var isSwimmer: Bool { self == .fish || self == .shark || self == .dolphin }
+    /// Birds share a two-legged body plan with a beak and wings/flippers.
+    var isBird: Bool { self == .rooster || self == .goose || self == .penguin || self == .owl }
     /// Tail used when the style leaves the tail type on "follow species".
     var defaultTail: TailKind {
         switch self {
-        case .bunny, .bear, .panda: return .puff
+        case .bunny, .bear, .panda, .capybara, .corgi: return .puff
         case .redpanda: return .ringed
         case .trex, .triceratops, .stegosaurus, .pinkdino: return .dino
         default: return .classic
@@ -73,6 +81,12 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .goose: return "HONK!"
         case .shark: return "CHOMP!"
         case .seal: return "ARF!"
+        case .capybara: return "CHILL~"
+        case .corgi: return "BORK!"
+        case .penguin: return "NOOT!"
+        case .dolphin: return "CLICK!"
+        case .turtle: return "BLOOP!"
+        case .owl: return "HOOT!"
         }
     }
 }
@@ -170,7 +184,13 @@ struct Style: Codable, Identifiable, Equatable {
         "rooster": "公鸡",
         "goose": "鹅",
         "shark": "大白鲨",
-        "seal": "小海豹"
+        "seal": "小海豹",
+        "capybara": "水豚卡皮巴拉",
+        "corgi": "柯基犬",
+        "penguin": "帝企鹅",
+        "dolphin": "小海豚",
+        "turtle": "小海龟",
+        "owl": "猫头鹰"
     ]
 
     var displayName: String {
@@ -207,6 +227,12 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "goose", name: "Goose", animal: .goose, pattern: .feather, fur: "FBFAF6", fur2: "E4E2DA", eye: "2A2018", pupil: "120C08", pupilSize: 0.8, eyeSize: 1.0, outline: "FFFFFF", inner: "F5C542", nose: false, accent: "F5A516", accessoryColor: "F5761A", chub: 1.14, head: 0.95, ears: 1.0, tail: 1.05, fluff: 1.2, word: "HONK!"),
         Style(id: "shark", name: "Great White Shark", animal: .shark, pattern: .belly, fur: "4A6D8C", fur2: "F4F7FA", eye: "1A2430", pupil: "05080C", pupilSize: 0.84, eyeSize: 1.02, outline: "EBF3FA", inner: "3B5A75", nose: false, accent: "6E95B8", accessoryColor: "3A5770", chub: 1.08, head: 1.02, ears: 1.15, tail: 1.25, fluff: 1.0, word: "CHOMP!"),
         Style(id: "seal", name: "Harbor Seal", animal: .seal, pattern: .spots, fur: "ECEEEB", fur2: "B4BBC2", eye: "1A1816", pupil: "080808", pupilSize: 0.88, eyeSize: 1.18, outline: "FFFFFF", inner: "C5CBD0", nose: true, accent: "8EA2B2", accessoryColor: "9AA6B2", chub: 1.26, head: 1.04, ears: 1.0, tail: 1.05, fluff: 1.0, word: "ARF!"),
+        Style(id: "capybara", name: "Capybara", animal: .capybara, pattern: .solid, fur: "9C6B43", fur2: "6B4428", eye: "2B1D12", pupil: "120B06", pupilSize: 0.78, eyeSize: 0.82, outline: "F5EADF", inner: "7D5132", nose: true, accent: "F58A1F", accessoryColor: "F58A1F", chub: 1.28, head: 1.08, ears: 0.75, tail: 0.4, fluff: 1.0, word: "CHILL~"),
+        Style(id: "corgi", name: "Corgi", animal: .corgi, pattern: .tuxedo, fur: "D98A36", fur2: "FFFBF5", eye: "28180E", pupil: "120A05", pupilSize: 0.86, eyeSize: 1.02, outline: "FFF5E6", inner: "F2B5A7", nose: true, accent: "E8A148", accessoryColor: "E0583E", chub: 1.16, head: 1.06, ears: 1.12, tail: 0.45, fluff: 1.3, word: "BORK!"),
+        Style(id: "penguin", name: "Emperor Penguin", animal: .penguin, pattern: .tuxedo, fur: "1C222B", fur2: "FBFCFE", eye: "1A1C20", pupil: "080A0C", pupilSize: 0.86, eyeSize: 1.02, outline: "EBF0F7", inner: "F29B2E", nose: false, accent: "F7C844", accessoryColor: "F29B2E", chub: 1.22, head: 1.02, ears: 1.0, tail: 0.7, fluff: 1.0, word: "NOOT!"),
+        Style(id: "dolphin", name: "Bottlenose Dolphin", animal: .dolphin, pattern: .belly, fur: "5D9EC9", fur2: "F7F3F5", eye: "1A2633", pupil: "060A10", pupilSize: 0.84, eyeSize: 1.06, outline: "ECF5FC", inner: "4B8AB5", nose: false, accent: "8DC4E6", accessoryColor: "4A86B0", chub: 1.06, head: 1.02, ears: 1.05, tail: 1.22, fluff: 1.0, word: "CLICK!"),
+        Style(id: "turtle", name: "Sea Turtle", animal: .turtle, pattern: .belly, fur: "5EA85C", fur2: "F2E8B6", eye: "1E2418", pupil: "080C06", pupilSize: 0.86, eyeSize: 1.14, outline: "F0F8EC", inner: "478A47", nose: false, accent: "2E7D4A", accessoryColor: "2E7D4A", chub: 1.18, head: 0.96, ears: 1.08, tail: 0.8, fluff: 1.0, word: "BLOOP!"),
+        Style(id: "owl", name: "Owl", animal: .owl, pattern: .spots, fur: "8E6242", fur2: "F5E6CE", eye: "F4B928", pupil: "140C06", pupilSize: 0.72, eyeSize: 1.32, outline: "FAF2E6", inner: "F2B632", nose: false, accent: "6B462C", accessoryColor: "6B462C", chub: 1.24, head: 1.12, ears: 1.0, tail: 0.75, fluff: 1.4, word: "HOOT!"),
     ]
     var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
 
@@ -215,7 +241,7 @@ struct Style: Codable, Identifiable, Equatable {
         var s = Style()
         s.id = UUID().uuidString
         s.name = ["饼干 Biscuit", "像素 Pixel", "麻薯 Mochi", "面条 Noodle", "华夫 Waffles", "酸瓜 Pickle", "彗星 Comet", "橄榄 Olive", "豆腐 Tofu", "闪电 Ziggy"].randomElement()!
-        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .panda, .redpanda, .trex, .triceratops, .stegosaurus, .pinkdino, .fish, .rooster, .goose, .shark, .seal].randomElement()!
+        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .panda, .redpanda, .trex, .triceratops, .stegosaurus, .pinkdino, .fish, .rooster, .goose, .shark, .seal, .capybara, .corgi, .penguin, .dolphin, .turtle, .owl].randomElement()!
         s.word = s.animal.word
         s.pattern = Pattern.allCases.randomElement()!
         let h = CGFloat.random(in: 0...1), dark = Bool.random()

@@ -9,9 +9,13 @@ enum Still {
         let a = Animator(); a.heading = heading
         a.isFish = s.animal.isFish
         a.isShark = s.animal.isShark
+        a.isDolphin = s.animal == .dolphin
         a.isSeal = s.animal.isSeal
+        a.isTurtle = s.animal == .turtle
         a.isBird = s.animal.isBird
         a.birdIsGoose = s.animal == .goose
+        a.birdIsPenguin = s.animal == .penguin
+        a.birdIsOwl = s.animal == .owl
         if act == .walk { a.gait = 1.6 } else if act == .run { a.gait = 2.6 }
         a.play(act); a.seek(t)
         c.scaleBy(x: scale, y: scale); c.translateBy(x: -crop.minX, y: -crop.minY)

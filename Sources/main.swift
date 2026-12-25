@@ -69,17 +69,31 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         t.keyEquivalentModifierMask = [.control, .option, .command]; t.target = self; m.addItem(t)
         m.addItem(.separator())
 
-        // Characters submenu (12 built-ins + custom)
-        let styles = NSMenuItem(title: "切换角色（24 预设 + 自定义）", action: nil, keyEquivalent: ""), sub = NSMenu()
+        // Characters submenu (30 built-ins + custom), cleanly ordered by category
+        let styles = NSMenuItem(title: "切换角色（30 预设 + 自定义）", action: nil, keyEquivalent: ""), sub = NSMenu()
         func header(_ t: String) { let h = NSMenuItem(title: t, action: nil, keyEquivalent: ""); h.isEnabled = false; sub.addItem(h) }
-        var group = ""
-        for s in model.all {
-            let g0 = !s.isBuiltin ? "自定义 · Custom" : (s.animal.isDino ? "恐龙 · Dinosaurs" : (s.animal.isPanda ? "熊猫 · Pandas" : (s.animal.isOcean ? "海洋 · Ocean" : (s.animal.isBird ? "家禽 · Poultry" : "猫咪与萌宠 · Cats & Friends"))))
-            if g0 != group { if !group.isEmpty { sub.addItem(.separator()) }; header(g0); group = g0 }
-            let i = NSMenuItem(title: s.displayName, action: #selector(pick(_:)), keyEquivalent: "")
-            i.target = self; i.representedObject = s.id; i.state = s.id == model.selected ? .on : .off
-            let g = Thumbs.image(s).copy() as! NSImage; g.size = NSSize(width: 26, height: 26); i.image = g
-            sub.addItem(i)
+        func category(_ s: Style) -> String {
+            if !s.isBuiltin { return "自定义 · Custom" }
+            if s.animal.isPanda { return "熊猫 · Pandas" }
+            if s.animal.isDino { return "恐龙 · Dinosaurs" }
+            if s.animal.isOceanOrPolar { return "海洋与极地 · Ocean & Polar" }
+            if s.animal.isBird { return "鸟类 · Birds" }
+            return "猫咪与萌宠 · Cats & Friends"
+        }
+        let order = ["猫咪与萌宠 · Cats & Friends", "熊猫 · Pandas", "恐龙 · Dinosaurs", "海洋与极地 · Ocean & Polar", "鸟类 · Birds", "自定义 · Custom"]
+        var firstGroup = true
+        for grp in order {
+            let items = model.all.filter { category($0) == grp }
+            guard !items.isEmpty else { continue }
+            if !firstGroup { sub.addItem(.separator()) }
+            firstGroup = false
+            header(grp)
+            for s in items {
+                let i = NSMenuItem(title: s.displayName, action: #selector(pick(_:)), keyEquivalent: "")
+                i.target = self; i.representedObject = s.id; i.state = s.id == model.selected ? .on : .off
+                let g = Thumbs.image(s).copy() as! NSImage; g.size = NSSize(width: 26, height: 26); i.image = g
+                sub.addItem(i)
+            }
         }
         styles.submenu = sub; m.addItem(styles)
 

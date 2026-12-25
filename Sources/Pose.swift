@@ -175,10 +175,16 @@ final class Animator {
     var isFish = false
     /// Set when the current character is a shark.
     var isShark = false
+    /// Set when the current character is a dolphin.
+    var isDolphin = false
     /// Set when the current character is a seal.
     var isSeal = false
-    /// Set when the current character is a bird (rooster or goose).
+    /// Set when the current character is a sea turtle.
+    var isTurtle = false
+    /// Set when the current character is a bird (rooster, goose, penguin, owl).
     var isBird = false
+    var birdIsPenguin = false
+    var birdIsOwl = false
     private var blinkAt: Float = 2, twitchAt: Float = 3
 
     var finished: Bool { act.duration.map { t >= $0 } ?? false }
@@ -255,8 +261,9 @@ final class Animator {
     }
 
     private func target() -> Pose {
-        if isFish || isShark { return fishTarget() }
+        if isFish || isShark || isDolphin { return fishTarget() }
         if isSeal { return sealTarget() }
+        if isTurtle { return turtleTarget() }
         if isBird { return birdTarget() }
         var p = Pose()
         let breathe = sin(time * 2.4)
@@ -432,9 +439,10 @@ final class Animator {
     /// Each action maps onto a swimming motion rather than a mammalian one.
     private func fishTarget() -> Pose {
         var p = Pose()
-        p.hip = V3(isShark ? -20 : -18, 0, 25)
-        p.chest = V3(isShark ? 12 : 10, 0, 28)
-        p.head = V3(isShark ? 29 : 26, 0, isShark ? 29 : 30)
+        let longSwimmer = isShark || isDolphin
+        p.hip = V3(longSwimmer ? -20 : -18, 0, isDolphin ? 27 : 25)
+        p.chest = V3(longSwimmer ? 12 : 10, 0, isDolphin ? 30 : 28)
+        p.head = V3(longSwimmer ? 29 : 26, 0, isDolphin ? 31 : (isShark ? 29 : 30))
         p.headPitch = 0.04
         p.headRoll = 0
         p.headYaw = 0
@@ -493,9 +501,10 @@ final class Animator {
             p.hip = V3(-16, 0, 22); p.chest = V3(8, 0, 30); p.head = V3(20, 0, 42)
             p.headPitch = -0.25; p.hipR = 13.5; p.chestR = 15.5
         case .run:
-            // A sprinting fish arches and drives forward.
-            p.lift = 3.5
+            // A sprinting fish arches and drives forward; a dolphin porpoises gracefully.
+            p.lift = isDolphin ? 4.5 + sin(t * 7.5) * 4.0 : 3.5
             p.hip = V3(-19, 0, 26); p.chest = V3(11, 0, 29); p.head = V3(28, 0, 31)
+            if isDolphin { p.headPitch = -sin(t * 7.5) * 0.2 }
         case .leftPaw, .rightPaw, .bothPaws:
             if isShark {
                 let k = t < 0.09 ? t / 0.09 : max(0, 1 - (t - 0.09) / 0.26)
@@ -625,29 +634,108 @@ final class Animator {
         return p
     }
 
+    /// The sea turtle body plan: a low gliding domed shell with rowing front paddle flippers.
+    private func turtleTarget() -> Pose {
+        var p = Pose()
+        p.hip = V3(-14, 0, 20)
+        p.chest = V3(10, 0, 22)
+        p.head = V3(35, 0, 27)
+        p.headPitch = 0.06
+        p.headRoll = 0
+        p.headYaw = 0
+        p.earBack = 0
+        p.fl = V3(12, 16, 4); p.fr = V3(12, -16, 4)
+        p.hl = V3(-14, 11, 4); p.hr = V3(-14, -11, 4)
+        p.tailBase = V3(-12, 0, 0)
+        p.hipR = 16.0
+        p.chestR = 16.5
+        p.squash = 0
+        p.lift = 0
+        p.eyeOpen = 1
+
+        let w: Float = phase * 2 * .pi
+        let breathe = sin(time * 2.0)
+        switch act {
+        case .walk, .drag:
+            let row = sin(w)
+            let lift = max(0, sin(w))
+            p.chest.z += lift * 2.2
+            p.head.z += lift * 2.6
+            p.fl = V3(12 + row * 11, 16, 4 + lift * 6)
+            p.fr = V3(12 + row * 11, -16, 4 + lift * 6)
+            p.hl = V3(-14 - row * 5, 11, 4)
+            p.hr = V3(-14 - row * 5, -11, 4)
+        case .run:
+            let row = sin(w)
+            let lift = abs(sin(w))
+            p.lift = 2.5 + lift * 2.5
+            p.fl = V3(13 + row * 14, 17, 5 + lift * 8)
+            p.fr = V3(13 + row * 14, -17, 5 + lift * 8)
+        case .sit:
+            p.hip = V3(-14, 0, 18); p.chest = V3(10, 0, 22); p.head = V3(29, 0, 32)
+            p.headPitch = -0.18
+        case .sleep, .lieDown:
+            // Tuck head slightly toward the shell while resting
+            p.hip = V3(-14, 0, 16); p.chest = V3(10, 0, 17); p.head = V3(21, 0, 20 + breathe * 0.5)
+            p.headPitch = 0.16
+            p.fl = V3(6, 14, 2); p.fr = V3(6, -14, 2)
+        case .leftPaw, .rightPaw, .bothPaws:
+            let k = t < 0.09 ? t / 0.09 : max(0, 1 - (t - 0.09) / 0.3)
+            if act != .rightPaw { p.fl = V3(18, 16, 4 + k * 12) }
+            if act != .leftPaw { p.fr = V3(18, -16, 4 + k * 12) }
+        case .meow, .purr:
+            let k = smooth(t / 0.12) * (1 - smooth((t - 0.75) / 0.25))
+            p.mouth = k; p.head.x += 4 * k; p.head.z += 3 * k
+        case .roll:
+            p.rollY = rollAngle
+        default:
+            p.head.z += breathe * 0.8
+        }
+        let look = wrapAngle(-.pi / 2 - heading)
+        if act == .idle || act == .sit || act == .walk || act == .run {
+            p.headYaw = max(-0.22, min(0.22, look))
+        }
+        return p
+    }
+
     /// The bird body plan: an upright body on two legs, with a bobbing head.
     /// A goose carries a long S-curved neck; a rooster is compact with a high tail.
     private func birdTarget() -> Pose {
         var p = Pose()
 
         // Torso: higher and more upright than a four-legged animal.
-        p.hip = V3(-13, 0, 30)
-        p.chest = V3(9, 0, isGoose ? 46 : 48)
-        p.hipR = 15.5
-        p.chestR = 16.5
+        if birdIsPenguin {
+            p.hip = V3(-4, 0, 24)
+            p.chest = V3(3, 0, 47)
+            p.head = V3(6, 0, 68)
+            p.hipR = 17.0
+            p.chestR = 16.0
+            p.headPitch = 0.06
+        } else if birdIsOwl {
+            p.hip = V3(-6, 0, 24)
+            p.chest = V3(3, 0, 43)
+            p.head = V3(5, 0, 61)
+            p.hipR = 17.5
+            p.chestR = 17.5
+            p.headPitch = 0.04
+        } else {
+            p.hip = V3(-13, 0, 30)
+            p.chest = V3(9, 0, isGoose ? 46 : 48)
+            p.hipR = 15.5
+            p.chestR = 16.5
+            p.head = V3(isGoose ? 18 : 20, 0, isGoose ? 96 : 70)
+            p.headPitch = isGoose ? 0.12 : 0.05
+        }
         p.squash = 0
         p.lift = 0
         p.earBack = 0
-
-        // Head: a goose's head rides far above the body on a long S-curved neck.
-        p.head = V3(isGoose ? 18 : 20, 0, isGoose ? 96 : 70)
-        p.headPitch = isGoose ? 0.12 : 0.05
         p.headRoll = 0
         p.headYaw = 0
 
         // Legs: birds stand on two legs, so the front pair is dropped.
         p.fl = V3(6, 6, 4); p.fr = V3(6, -6, 4)
-        p.hl = V3(-9, 7, 4); p.hr = V3(-9, -7, 4)
+        let footX: Float = (birdIsPenguin || birdIsOwl) ? -1 : -9
+        p.hl = V3(footX, 7, 4); p.hr = V3(footX, -7, 4)
 
         // Tail feathers angle up behind the bird.
         p.tailBase = V3(-11, 0, 8)
@@ -686,12 +774,27 @@ final class Animator {
         p.hl.x -= stride; p.hr.x += stride
         p.fl.z = max(0, sin(step) * 5); p.fr.z = max(0, sin(step + .pi) * 5)
         p.hl.z = max(0, sin(step + .pi) * 5); p.hr.z = max(0, sin(step) * 5)
+        if birdIsPenguin && (act == .walk || act == .run) {
+            let wad = sin(step)
+            p.headRoll = wad * 0.22
+            p.chest.y += wad * 2.5
+            p.head.y += wad * 4.0
+        }
+        if birdIsOwl && act == .idle {
+            p.headRoll = sin(time * 1.4) * 0.14
+        }
 
         switch act {
         case .sit:
             // A sitting bird folds its legs under its body.
-            p.hip = V3(-10, 0, 20); p.chest = V3(8, 0, isGoose ? 40 : 38)
-            p.head = V3(isGoose ? 14 : 16, 0, isGoose ? 76 : 56)
+            if birdIsPenguin {
+                p.hip = V3(-4, 0, 20); p.chest = V3(3, 0, 42); p.head = V3(6, 0, 62)
+            } else if birdIsOwl {
+                p.hip = V3(-5, 0, 20); p.chest = V3(3, 0, 39); p.head = V3(5, 0, 56)
+            } else {
+                p.hip = V3(-10, 0, 20); p.chest = V3(8, 0, isGoose ? 40 : 38)
+                p.head = V3(isGoose ? 14 : 16, 0, isGoose ? 76 : 56)
+            }
             p.fl = V3(12, 6, 4); p.fr = V3(12, -6, 4)
             p.hl = V3(2, 9, 4); p.hr = V3(2, -9, 4)
         case .lieDown:
