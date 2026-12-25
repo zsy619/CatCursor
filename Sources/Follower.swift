@@ -16,6 +16,9 @@ struct MouseSample {
     var volume: Float? = nil
     var busy = false, small = false
     var perchLedge: WindowLedge? = nil
+    /// Pointer speed in points per second. `hasV` is false when the source could not measure it.
+    var vx: CGFloat = 0, vy: CGFloat = 0
+    var hasV = false
 }
 
 /// Decides what the cat does and where it stands. Position is the cat's feet, in screen points.
@@ -41,7 +44,13 @@ final class Follower {
     func step(_ dt: Double, _ m: MouseSample) {
         clock += dt; cooldown -= dt; cue = nil
         let from = last ?? m.p; last = m.p
-        let dx = m.p.x - from.x, moved = hypot(dx, m.p.y - from.y)
+        let rawDX = m.p.x - from.x, rawDY = m.p.y - from.y, moved = hypot(rawDX, rawDY)
+        // Pointer speed in points per second. The live app measures it from the event stream,
+        // the self-test falls back to the frame-to-frame difference.
+        var vx = m.vx, vy = m.vy
+        if !m.hasV { let inv = dt > 0 ? 1 / CGFloat(dt) : 0; vx = rawDX * inv; vy = rawDY * inv }
+        let pspeed = hypot(vx, vy)
+        let dx = rawDX
         let wasIdle = idle
         if moved > 0.5 || m.leftClicks + m.rightClicks + m.otherClicks > 0 || m.scroll != 0 { idle = 0 } else { idle += dt }
         if idle < wasIdle { nextStretch = .random(in: 12...17) }
@@ -49,7 +58,7 @@ final class Follower {
         let k = size * shrink, act = anim.act
 
         // Shake: several quick left-right reversals. Speed tells petting from shaking.
-        if dx != 0 {
+        if abs(dx) > 0.35 {
             if dx * dirX < 0 {
                 if abs(runX) > 14, clock - runStart < 0.6 { reversals.append((clock, Double(abs(runX)) / max(0.01, clock - runStart))) }
                 runX = 0; runStart = clock
@@ -113,7 +122,13 @@ final class Follower {
         // Where to look and stand: paws just behind the pointer.
         let reach: Float = 33
         func paw(_ h: Float) -> CGPoint { let g = projectGround(cos(h) * reach, sin(h) * reach); return CGPoint(x: CGFloat(g.x) * k, y: CGFloat(g.y) * k - 1) }
-        let to = CGPoint(x: m.p.x - pos.x, y: m.p.y - pos.y), dist = hypot(to.x, to.y)
+        // Aim a little ahead of a fast pointer so the cat reaches the cursor instead of
+        // trailing it. The lead is a distance in points along the pointer's direction.
+        let leadDist = min(28, max(0, pspeed - 200) * 0.045)
+        let invSpeed = pspeed > 1 ? 1 / pspeed : 0
+        let aim = CGPoint(x: m.p.x + vx * invSpeed * leadDist, y: m.p.y + vy * invSpeed * leadDist)
+        // `dist` stays the true distance to the pointer: it drives the wake-up rule.
+        let dist = hypot(m.p.x - pos.x, m.p.y - pos.y)
         let tail = trail ?? m.p, pull = CGPoint(x: m.p.x - tail.x, y: m.p.y - tail.y), leash = hypot(pull.x, pull.y), reachLeash = 12 * k
         trail = tail
         if leash > reachLeash {
@@ -127,16 +142,18 @@ final class Follower {
         if !locked {
             var turn = wrapAngle(wanted - anim.heading)
             if abs(turn) > 2.2, sin(wanted) < 0.4, sin(anim.heading + turn / 2) > 0.1 { turn -= turn > 0 ? 2 * .pi : -2 * .pi }
-            let maxTurn = Float(dt) * 15, now = max(-maxTurn, min(maxTurn, turn * Float(1 - exp(-18 * dt))))
+            let maxTurn = Float(dt) * 20, now = max(-maxTurn, min(maxTurn, turn * Float(1 - exp(-26 * dt))))
             anim.heading = wrapAngle(anim.heading + now)
             anim.turnRate += (now / Float(dt) - anim.turnRate) * Float(1 - exp(-20 * dt))
         } else { anim.turnRate = 0 }
-        let q = paw(anim.heading), goal = CGPoint(x: m.p.x - q.x, y: m.p.y - q.y)
+        let q = paw(anim.heading), goal = CGPoint(x: aim.x - q.x, y: aim.y - q.y)
         let ex = goal.x - pos.x, ey = goal.y - pos.y, err = hypot(ex, ey)
         gap = dist
         var speed: CGFloat = 0
         if !locked || dist > 260 {
-            let f = CGFloat(1 - exp(-(m.left ? 22.0 : 11.0) * dt))
+            // A stiffer spring the faster the pointer moves, so the cat keeps up with quick flicks.
+            let rate = min(26.0, (m.left ? 22.0 : 11.0) + pspeed / 130)
+            let f = CGFloat(1 - exp(-rate * dt))
             pos.x += ex * f; pos.y += ey * f
             speed = err * f / CGFloat(dt)
         }

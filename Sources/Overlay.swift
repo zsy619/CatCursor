@@ -51,10 +51,14 @@ func overlayWindow(_ size: CGSize, level: Int) -> NSWindow {
 
 /// Scans visible application window top bars via CGWindowListCopyWindowInfo (degrades silently if unavailable).
 enum WindowPerchScanner {
-    static func scanLedges() -> [WindowLedge] {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
-            return []
+    /// One pass over the window list that yields both the menu-open flag and the perch ledges.
+    /// The old code walked the list twice every poll (once for the menu layer, once for the ledges).
+    static func scan() -> (ledges: [WindowLedge], menuOpen: Bool) {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            return ([], false)
         }
+        var menuOpen = false
+        for info in list where (info[kCGWindowLayer as String] as? Int) == 101 { menuOpen = true; break }
         let primaryHeight = NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame.height ?? NSScreen.main?.frame.height ?? 900
         let myPID = ProcessInfo.processInfo.processIdentifier
         var ledges: [WindowLedge] = []
@@ -71,8 +75,10 @@ enum WindowPerchScanner {
             ledges.append(WindowLedge(minX: cgRect.minX + 40, maxX: cgRect.maxX - 40, y: topBarY))
             if ledges.count >= 16 { break }
         }
-        return ledges
+        return (ledges, menuOpen)
     }
+
+    static func scanLedges() -> [WindowLedge] { scan().ledges }
 
     static func nearestLedge(for pointer: CGPoint, in ledges: [WindowLedge], threshold: CGFloat = 42) -> WindowLedge? {
         var best: WindowLedge?
@@ -99,6 +105,10 @@ final class Overlay: NSObject {
     private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
     private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false, observers: [NSObjectProtocol] = []
     private var ledges: [WindowLedge] = []
+    /// Latest pointer state captured from the event stream. The display link only samples
+    /// the position, so the mouse monitor keeps the velocity exact and up to date.
+    private var pointerP = CGPoint.zero, pointerVX: CGFloat = 0, pointerVY: CGFloat = 0
+    private var pointerAt: CFTimeInterval = 0, pointerValid = false
     private var arrowSig = "", glyphSig = ""
     let yarn = Yarn()
     var script: ((Double) -> MouseSample?)?
@@ -126,6 +136,11 @@ final class Overlay: NSObject {
         let onScroll: (NSEvent) -> Void = { [weak self] e in self?.scroll += e.scrollingDeltaY == 0 ? e.scrollingDeltaX : e.scrollingDeltaY }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: onScroll) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { onScroll($0); return $0 }) { monitors.append(l) }
+        // Track the pointer from the event stream so the cat knows the exact speed and
+        // direction of the cursor instead of guessing it from the frame-to-frame delta.
+        let onMove: (NSEvent) -> Void = { [weak self] e in self?.note(e) }
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: onMove) { monitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { e in onMove(e); return e }) { monitors.append(l) }
         let nc = NSWorkspace.shared.notificationCenter
         observers = [nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
                      nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) }]
@@ -149,8 +164,33 @@ final class Overlay: NSObject {
     }
     private static func signature(_ c: NSCursor) -> String { "\(c.image.size)\(c.hotSpot)" }
 
+    /// Records the newest pointer position and derives the velocity from the real
+    /// time between two move events.
+    private func note(_ e: NSEvent) {
+        let p = NSEvent.mouseLocation, now = CACurrentMediaTime()
+        if pointerValid, now > pointerAt {
+            let dt = now - pointerAt
+            if dt > 0.0005 {
+                pointerVX = (p.x - pointerP.x) / CGFloat(dt)
+                pointerVY = (p.y - pointerP.y) / CGFloat(dt)
+            }
+        }
+        pointerP = p; pointerAt = now; pointerValid = true
+    }
+
     private func sample() -> MouseSample {
-        var m = MouseSample(); m.p = NSEvent.mouseLocation
+        var m = MouseSample()
+        // Prefer the event-stream position and velocity: it is newer than the last
+        // polled sample and gives the exact cursor speed.
+        if pointerValid {
+            // If no move event arrived recently the pointer is standing still, so the
+            // stored velocity is stale and must decay to zero.
+            if CACurrentMediaTime() - pointerAt > 0.1 { pointerVX = 0; pointerVY = 0 }
+            m.p = pointerP
+            m.vx = pointerVX; m.vy = pointerVY; m.hasV = true
+        } else {
+            m.p = NSEvent.mouseLocation
+        }
         let b = NSEvent.pressedMouseButtons; m.left = b & 1 != 0; m.right = b & 2 != 0; m.other = b & 4 != 0
         let c = readCounts()
         m.leftClicks = Int(c[0] &- counts[0]); m.rightClicks = Int(c[1] &- counts[1]); m.otherClicks = Int(c[2] &- counts[2]); counts = c
@@ -164,10 +204,11 @@ final class Overlay: NSObject {
 
     private func slowPoll() {
         if let v = SystemVolume.read() { if let o = volume, abs(o - v) > 0.004 { volumeEvent = v }; volume = v }
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        menuOpen = list.contains { ($0[kCGWindowLayer as String] as? Int) == 101 }
+        // One window-list walk yields both the menu flag and the perch ledges.
+        let s = WindowPerchScanner.scan()
+        menuOpen = s.menuOpen
         if model.windowPerching {
-            ledges = WindowPerchScanner.scanLedges()
+            ledges = s.ledges
         } else if !ledges.isEmpty {
             ledges = []
         }
@@ -225,7 +266,10 @@ final class Overlay: NSObject {
 
         // Adaptive power-saving frame rate: 15fps when sleeping, 30fps when quiet, 60-120fps when active.
         let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
-        let want: Float = (follower.anim.act == .sleep && follower.idle > 45) ? 15 : (quiet ? 30 : 60)
+        // A fast-moving cursor needs the extra frames, otherwise the cat visibly lags
+        // behind a quick flick of the mouse.
+        let fast = max(fabs(pointerVX), fabs(pointerVY)) > 900
+        let want: Float = (follower.anim.act == .sleep && follower.idle > 45) ? 15 : (quiet ? 30 : (fast ? 120 : 60))
         if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
     }
 

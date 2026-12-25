@@ -5,10 +5,25 @@ import QuartzCore
 private let shaderSource = """
 #include <metal_stdlib>
 using namespace metal;
-struct Prim { float4 a, b, sh, up, info; };
-struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, p1, p2, p3, p4; };
+struct Prim { float4 a, b, sh, up, info, bb; };
+struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, p1, p2, p3, p4; float4 bbox, viewport; };
 struct V { float4 pos [[position]]; };
-vertex V vs(uint i [[vertex_id]]) { float2 p = float2((i << 1) & 2, i & 2); V o; o.pos = float4(p * 2 - 1, 0, 1); return o; }
+// The triangle only covers the character's screen bounds, so the fragment shader never
+// runs on the empty parts of the canvas. `viewport` is the visible size in canvas units.
+vertex V vs(uint i [[vertex_id]], constant U &u [[buffer(0)]]) {
+    // Metal's switch falls through like C, so every case needs an explicit break.
+    float2 q;
+    switch (i) {
+        case 0: q = float2(0, 0); break;
+        case 1: q = float2(1, 0); break;
+        case 2: q = float2(0, 1); break;
+        case 3: q = float2(0, 1); break;
+        case 4: q = float2(1, 0); break;
+        default: q = float2(1, 1); break;
+    }
+    float2 c = mix(u.bbox.xy, u.bbox.zw, q);
+    V o; o.pos = float4(2.0 * c.x / u.viewport.x - 1.0, 2.0 * c.y / u.viewport.y - 1.0, 0, 1); return o;
+}
 
 static float cross2(float2 a, float2 b) { return a.x * b.y - a.y * b.x; }
 // Exact distance to a capsule whose ends have different radii.
@@ -28,16 +43,41 @@ static float hash(float2 p) { return fract(sin(dot(p, float2(41.3, 289.1))) * 43
 static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float s = u.view.x, aa = 1.3 / s;
     float2 p = float2(at.x, u.view.y - at.y) / s;
+    // Everything outside the character's screen bounds is empty. Rejecting it here skips
+    // the whole primitive loop for the mostly-empty corners of the canvas.
+    if (p.x < u.bbox.x || p.x > u.bbox.z || p.y < u.bbox.y || p.y > u.bbox.w) return float4(0, 0, 0, 0);
     int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
     float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
+    float nearBox = 1e3; int nearBoxIdx = 0;
+    float2 gy = float2(1, 2.1);
     for (int i = 0; i < n; i++) {
         constant Prim &q = pr[i];
+        int part = int(q.info.x);
+
+        // The shadow lies on the ground, so it is as squashed as the ground is.
+        // Its footprint is tiny next to the body, so a screen-space box test rejects
+        // most pixels before the second (and more expensive) cone() call.
+        float2 ps = p * gy;
+        float2 s0 = float2(min(q.sh.x, q.sh.z), min(q.sh.y, q.sh.w)) * gy;
+        float2 s1 = float2(max(q.sh.x, q.sh.z), max(q.sh.y, q.sh.w)) * gy;
+        float sr = max(q.a.w, q.b.w) * .85;
+        if (ps.x >= s0.x - sr - 22 && ps.x <= s1.x + sr + 22 && ps.y >= s0.y - sr - 22 && ps.y <= s1.y + sr + 22) {
+            float ds = cone(ps, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
+            S = smin(S, ds, 6); if (part == 7) contact = min(contact, ds);
+        }
+
+        // Screen-space bounds test. A pixel far outside a bone cannot change the silhouette
+        // (the smooth-min blend reaches at most k units and the outline at most ~10),
+        // so the whole primitive is skipped instead of running cone() on it.
+        float2 dd = max(q.bb.xy - p, p - q.bb.zw);
+        float boxDist = length(max(dd, 0.0));
+        if (boxDist > 14.0 + q.up.w) { if (boxDist < nearBox) { nearBox = boxDist; nearBoxIdx = i; } continue; }
+
         float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
         D = smin(D, d, q.up.w);
         float2 ba = q.b.xy - q.a.xy; float t = clamp(dot(p - q.a.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
         float r = mix(q.a.w, q.b.w, t), z = mix(q.a.z, q.b.z, t);
-        int part = int(q.info.x);
         if (d < nearest) { nearest = d; near = i; nt = t; }
         if (d < 0) {
             float2 off = p - mix(q.a.xy, q.b.xy, t); float h = sqrt(max(r * r - dot(off, off), 0.0));
@@ -47,9 +87,6 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         if (part == 2) { if (d < dh) { dh = d; headZ = z; } }
         if ((part == 4 || part == 6) && d > 0 && d < dl) { dl = d; legZ = z; }
         if (part == 8) { if (q.info.w > 0) dEar = min(dEar, d); else dEar2 = min(dEar2, d); }
-        // The shadow lies on the ground, so it is as squashed as the ground is.
-        float2 gy = float2(1, 2.1); float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
-        S = smin(S, ds, 6); if (part == 7) contact = min(contact, ds);
     }
     if (best < -9e3) { win = near; wt = nt; }
     constant Prim &w = pr[win];
@@ -62,7 +99,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     bool isHead = part == 2 || part == 12;
 
     float3 col = u.fur.rgb; float m = 0;
-    if (part <= 9 || part == 12) {
+    if (part <= 9 || part == 12 || part == 17) {
         if (pat == 1) {
             float wv = .04 * sin(dorsal * 5);
             if (part == 0 || part == 1) { float b = abs(fract((T + (part == 1 ? .1 : 0.0) + wv) * 3.4) - .5) * 2; m = smoothstep(0.0, .12, b - mix(1.02, .60, clamp(dorsal * .75 + .55, 0.0, 1.0))); }
@@ -135,9 +172,37 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             if (part == 12) m = smoothstep(-.1, -.5, dorsal) ;
             if (isHead && hh > 0) m = smoothstep(-.25, -.6, uu) * .9;
             if (part == 9) m = smoothstep(-.1, -.6, dorsal) * (1 - smoothstep(.7, 1.0, T));
+        } else if (pat == 9) {                                                 // fish scales
+            // Overlapping arcs follow the body's long axis, so they read as scales
+            // rather than a flat checkerboard.
+            float2 g = part == 2 ? float2(l, uu) * 3.4 + 7 : float2(T * 5.2 + part * 3.1, dorsal * 2.6 + 9);
+            float2 c = floor(g), o = fract(g) - .5;
+            float row = floor(g.y);
+            o.x += (fmod(row, 2.0) - 0.5) * 0.34;                  // brick offset
+            float r = length(o * float2(1.0, 1.35));
+            float arc = smoothstep(.46, .30, r) * step(0.12, fract(g.y * 1.0 + .5));
+            m = arc * 0.55;
+            if (part == 7) m = 0;                                  // no scales on the shadow
+            if (part == 2 && hh > 0 && f > .3 && uu < .3) m = 0;   // keep the face clean
+        } else if (pat == 10) {                                                // bird feathers
+            // Long soft barbs running along the body, plus a darker neck ring.
+            float2 g = part == 2 ? float2(l * 2.2, uu * 2.8) + 5 : float2(T * 3.6 + part * 2.3, dorsal * 2.0 + 7);
+            float2 c = floor(g), o = fract(g) - .5;
+            float feather = smoothstep(.48, .12, length(o * float2(.55, 1.6)));
+            m = feather * .45;
+            if (part == 7) m = 0;
+            if (part == 2 && hh > 0 && f > .3 && uu < .35) m = 0;
+            // The hackles around the neck and the base of the tail are a deeper colour.
+            if (part == 1 || part == 9) m = max(m, .55);
         }
-        if (pat < 6) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        if (pat < 6 || pat == 9 || pat == 10) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
         else if (pat == 8) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        if (part == 17) {                                           // fish fins: thin and translucent
+            col = mix(col, u.inner.rgb, 0.45);
+            // Fin rays read as faint stripes along the fin.
+            float ray = abs(fract(T * 6.0 + part) - .5) * 2;
+            col = mix(col, u.fur.rgb, smoothstep(.35, .0, ray) * 0.35);
+        }
         if (int(u.p4.y) == 2 && part == 9) {                                   // ringed bushy tail
             float band = abs(fract(T * 4.2) - .5) * 2;
             float ring = smoothstep(.42, .58, band);
@@ -159,6 +224,15 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         if (part == 13 || part == 16) col = mix(col, float3(1, .98, .92), smoothstep(.7, 1.0, T) * .35);
     } else if (part == 10) col = u.acc.rgb * mix(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
     else if (part == 11) col = float3(.985, .98, .96) * mix(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
+    else if (part == 18) col = u.acc.rgb * mix(.86, 1.08, clamp(nrm.y * .5 + .6, 0.0, 1.0));   // comb
+    else if (part == 19) col = u.inner.rgb * mix(.88, 1.06, clamp(nrm.y * .5 + .6, 0.0, 1.0));  // beak
+    else if (part == 20) col = u.acc.rgb * mix(.82, 1.02, clamp(nrm.y * .5 + .6, 0.0, 1.0));   // wattle
+    else if (part == 21) {                                                                             // tail plumes
+        col = mix(u.fur.rgb, u.fur2.rgb, .45) * mix(.82, 1.10, clamp(nrm.y * .5 + .6, 0.0, 1.0));
+        // The barbs of a feather read as faint lengthwise streaks.
+        float barb = abs(fract(T * 9.0) - .5) * 2;
+        col = mix(col, u.fur.rgb, smoothstep(.42, .0, barb) * .30);
+    }
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * mix(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
 
     // Gently darker towards the ground, which gives light coats some volume
@@ -239,6 +313,10 @@ final class Renderer {
     let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipe: MTLRenderPipelineState
+    /// One reused buffer for the primitive data. Allocating a new MTLBuffer every frame
+    /// was the single largest per-frame heap churn in the render loop.
+    private var primBuf: MTLBuffer?
+    private var primBufCapacity = 0
 
     private init() {
         guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue() else { fatalError("Metal is not available on this Mac") }
@@ -256,21 +334,42 @@ final class Renderer {
         guard let cb = queue.makeCommandBuffer() else { return nil }
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = tex; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].storeAction = .store
+        // The triangle only covers the character's bounds, so everything outside it keeps
+        // the clear colour. It must be fully transparent, or the empty area would turn black.
+        rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         guard let e = cb.makeRenderCommandEncoder(descriptor: rp) else { return nil }
         var u = f.u, prims = f.prims
         u.view.x = scale; u.view.y = Float(tex.height)
+        // The visible area in canvas units, so the vertex stage can map the character's
+        // bounding box straight onto clip space.
+        let visW = Float(tex.width) / scale, visH = Float(tex.height) / scale
+        u.viewport = SIMD4(visW, visH, 0, 0)
         if offset != V2() {
             for i in prims.indices {
                 prims[i].a.x -= offset.x; prims[i].a.y -= offset.y; prims[i].b.x -= offset.x; prims[i].b.y -= offset.y
                 prims[i].sh -= SIMD4(offset.x, offset.y, offset.x, offset.y)
+                prims[i].bb -= SIMD4(offset.x, offset.y, offset.x, offset.y)
             }
             u.headC.x -= offset.x; u.headC.y -= offset.y
+            u.bbox -= SIMD4(offset.x, offset.y, offset.x, offset.y)
         }
         e.setRenderPipelineState(pipe)
+        e.setVertexBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
         e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
-        let buf = device.makeBuffer(bytes: prims, length: MemoryLayout<Prim>.stride * prims.count, options: .storageModeShared)
+        let stride = MemoryLayout<Prim>.stride
+        let needed = stride * prims.count
+        let buf: MTLBuffer
+        if let b = primBuf, b.length >= needed {
+            buf = b
+        } else if let b = device.makeBuffer(length: max(needed, 4096), options: .storageModeShared) {
+            primBuf = b; primBufCapacity = b.length; buf = b
+        } else {
+            let b = device.makeBuffer(bytes: prims, length: needed, options: .storageModeShared)!
+            buf = b
+        }
+        buf.contents().copyMemory(from: prims, byteCount: needed)
         e.setFragmentBuffer(buf, offset: 0, index: 1)
-        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
         e.endEncoding()
         return cb
     }
