@@ -118,6 +118,10 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         // Birds have proportionally smaller, rounder heads than mammals.
         if s.animal == .goose { add(H(-2, 0, 1), 10.2 * hs, H(3, 0, -1.5), 9.2 * hs, .head, k: 5, up: U) }
         else { add(H(-1.5, 0, 1.5), 12.5 * hs, H(3, 0, -2.5), 11 * hs, .head, k: 6, up: U) }
+    } else if s.animal == .shark {
+        add(H(-2, 0, 1.5), 16.5 * hs, H(4, 0, -2.5), 13.5 * hs, .head, k: 7, up: U)
+    } else if s.animal == .seal {
+        add(H(-1.5, 0, 1.5), 16.8 * hs, H(2.5, 0, -2.5), 15.2 * hs, .head, k: 7, up: U)
     } else {
         add(H(-1.5, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, .head, k: 8, up: U)
     }
@@ -134,6 +138,17 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     if s.animal.isFish {
         // A fish has a blunt snout instead of a furry muzzle, and gill slits behind it.
         add(H(6, 0, -4), 11 * hs, H(15, 0, -6), 7 * hs, .muzzle, k: 3.5, up: U)
+    }
+    if s.animal == .shark {
+        // Sleek pointed shark snout extending forward from the head.
+        add(H(6, 0, -2.0), 11.2 * hs, H(23.5, 0, -4.8), 3.4 * hs, .muzzle, k: 3.5, up: U)
+    }
+    if s.animal == .seal {
+        // Plump, rounded white seal muzzle with soft whisker-pad cheeks.
+        add(H(7.5, 0, -5.5), 8.0 * hs, H(14.5, 0, -6.5), 6.0 * hs, .muzzle, k: 3.0, up: U)
+        for side in [Float(1), -1] {
+            add(H(8.5, side * 3.8, -6.5), 5.2 * hs, H(12.5, side * 4.5, -7.2), 4.6 * hs, .muzzle, k: 2.5, up: U)
+        }
     }
     if s.animal == .rooster {
         // Short, pointed yellow beak: a cone from the face to a sharp tip.
@@ -179,8 +194,8 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             // tapers to a soft trailing tip that swishes with the swimming motion.
             let swing = sin(time * 3.2 + side * 1.7) * 2.2
             add(H(-2, side * 11, -4), 9.5 * e, H(-13 - 6 * back, side * (23 + swing), -10 - 5 * e), 3.4 * e, .fin, k: 4, up: F)
-        case .rooster, .goose:
-            break                                   // birds have no external ears
+        case .shark, .seal, .rooster, .goose:
+            break                                   // sharks, seals, and birds have no external ears
         default:
             // Two bones, wide in the middle, for a leaf shape instead of a spike.
             let tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55)
@@ -218,7 +233,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             }
             if out.wantBones { out.bones.append([flat(root), flat(ankle), flat(paw)]) }
         }
-    } else if !s.animal.isFish {
+    } else if !s.animal.isOcean {
         leg(pose.chest + V3(0, 6, -3), pose.fl, front: true); leg(pose.chest + V3(0, -6, -3), pose.fr, front: true)
         leg(pose.hip + V3(-1, 7, -3), pose.hl, front: false); leg(pose.hip + V3(-1, -7, -3), pose.hr, front: false)
     }
@@ -232,6 +247,36 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         }
         let a = pose.hip + V3(-1, 0, -3) - V3(0, 0, 4)
         add(a, 6.5, a + V3(-9, 0, -13), 2.0, .fin, k: 3, up: V3(0, 1, 0))
+    }
+
+    if s.animal == .shark {
+        // Wide swept-back triangular pectoral fins + small lower pelvic fins.
+        let swing = sin(time * 3.8) * 2.4
+        for side in [Float(1), -1] {
+            let flap = side > 0 ? pose.fl.z : pose.fr.z
+            let root = pose.chest + V3(3, side * (cr * 0.68), -6)
+            let mid = pose.chest + V3(-5, side * (cr * 0.95 + 11 * e), -11 + flap * 0.5)
+            let tip = pose.chest + V3(-16, side * (cr * 0.95 + 20 * e + swing * side), -13 + flap * 0.9)
+            add(root, 6.8 * e, mid, 4.6 * e, .fin, k: 3.0, up: V3(0, 0, 1))
+            add(mid, 4.6 * e, tip, 1.5 * e, .fin, k: 2.0, up: V3(0, 0, 1))
+            add(root + V3(-7, 0, -1), 4.5 * e, mid, 3.6 * e, .fin, k: 2.5, up: V3(0, 0, 1))
+            let pv = pose.hip + V3(2, side * (hr * 0.55), -7)
+            add(pv, 4.2, pv + V3(-9, side * 7, -5), 1.4, .fin, k: 2.0, up: V3(0, 0, 1))
+        }
+    }
+
+    if s.animal == .seal {
+        // Pair of flat, paddle-like front flippers that row while walking and wave on paw clicks.
+        for (side, paw) in [(Float(1), pose.fl), (Float(-1), pose.fr)] {
+            let root = pose.chest + V3(2, side * (cr * 0.72), -6)
+            let lift = max(0, paw.z - 4) * 0.9
+            let fwd = (paw.x - 10) * 0.7
+            let mid = pose.chest + V3(-2 + fwd, side * (cr * 0.85 + 9 * e), -10 + lift * 0.7)
+            let tip = pose.chest + V3(-9 + fwd * 1.1, side * (cr * 0.85 + 16 * e), -12 + lift * 1.1)
+            add(root, 6.2 * e, mid, 5.2 * e, .fin, k: 3.5, up: V3(0, 0, 1))
+            add(mid, 5.2 * e, tip, 3.0 * e, .fin, k: 2.5, up: V3(0, 0, 1))
+            if out.wantBones { out.bones.append([flat(root), flat(mid), flat(tip)]) }
+        }
     }
 
     if s.animal.isBird {
@@ -271,6 +316,38 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(ped, 5 * s.chub, ped + V3(-len * 1.04, sway * 1.7, spread * 0.1), 2.6, .fin, k: 2, up: V3(0, 0, 1))
         tailPts.append((ped + V3(-len, sway * 1.5, spread), 2.4, 1))
         tailBones.append(flat(ped + V3(-len, sway * 1.5, spread)))
+    } else if s.animal == .shark {
+        // Iconic asymmetric crescent shark tail: taller swept upper lobe, shorter lower lobe, crisp fork.
+        let base = pose.hip + V3(-hr * 0.65, 0, 1)
+        let sway = sin(time * 4.6) * 5.8
+        let len = 30 * s.tail
+        let spread = 26 * s.tail
+        let ped = base + V3(-15, sway * 0.55, 0.5)
+        add(base, 11.5 * s.chub, ped, 4.6 * s.chub, .tail, k: 4)
+        let uMid = ped + V3(-len * 0.55, sway * 1.15, spread * 0.68)
+        let uTip = ped + V3(-len * 1.18, sway * 1.65, spread * 1.22)
+        add(ped, 4.8 * s.chub, uMid, 3.6, .fin, k: 2.0, up: V3(0, 0, 1))
+        add(uMid, 3.6, uTip, 1.0, .fin, k: 1.5, up: V3(0, 0, 1))
+        let lMid = ped + V3(-len * 0.48, sway * 1.05, -spread * 0.48)
+        let lTip = ped + V3(-len * 0.88, sway * 1.4, -spread * 0.85)
+        add(ped, 4.4 * s.chub, lMid, 3.2, .fin, k: 2.0, up: V3(0, 0, 1))
+        add(lMid, 3.2, lTip, 1.0, .fin, k: 1.5, up: V3(0, 0, 1))
+        tailPts.append((uTip, 1.0, 1))
+        tailBones.append(flat(ped)); tailBones.append(flat(uTip))
+    } else if s.animal == .seal {
+        // Tapered rear body ending in two flat, tucked horizontal hind flippers with a cute V-notch.
+        let base = pose.hip + V3(-hr * 0.55, 0, -2)
+        let wag = sin(time * 3.0) * 2.5 + pose.tailSide * 8
+        let ped = base + V3(-12, wag * 0.5, -2)
+        add(base, 12.0 * s.chub, ped, 6.2 * s.chub, .body, k: 5)
+        let len = 18 * s.tail
+        for side in [Float(1), -1] {
+            let mid = ped + V3(-len * 0.52, side * 5.2 + wag, -1.5)
+            let tip = ped + V3(-len, side * 9.5 + wag * 1.2, -2.5)
+            add(ped, 4.6, mid, 4.2, .fin, k: 2.0, up: V3(0, 0, 1))
+            add(mid, 4.2, tip, 2.4, .fin, k: 1.8, up: V3(0, 0, 1))
+        }
+        tailBones.append(flat(ped)); tailBones.append(flat(ped + V3(-len, wag, -2)))
     } else if s.animal.isBird {
         let base = pose.hip + V3(-hr * 0.75, 0, 2)
         let sway = sin(time * 3.0) * 1.2
@@ -323,13 +400,26 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         }
     }
 
-    // Dorsal fin: a soft triangular sail running along the fish's back.
+    // Dorsal fin: a soft triangular sail on fish, or a tall swept-back triangular fin on sharks.
     if s.animal.isFish {
         let base = simd_mix(pose.hip, pose.chest, V3(repeating: 0.40))
         let r = mix(hr, cr, 0.40)
         let root = base + dorsal * r * 0.80
         let h: Float = 24 * s.ears
         add(root, 10 * s.ears, root + dorsal * h, 2.0, .fin, k: 3.5, up: V3(0, 1, 0))
+    } else if s.animal == .shark {
+        let base = simd_mix(pose.hip, pose.chest, V3(repeating: 0.50))
+        let r = mix(hr, cr, 0.50)
+        let leadRoot = base + V3(7, 0, 0) + dorsal * (r * 0.65)
+        let trailRoot = base + V3(-8, 0, 0) + dorsal * (r * 0.62)
+        let h: Float = 31 * s.ears
+        let peak = base + V3(-10 * s.ears, 0, 0) + dorsal * (r * 0.65 + h)
+        let mid = simd_mix(leadRoot, peak, V3(repeating: 0.52)) + V3(2, 0, 0)
+        add(leadRoot, 8.2 * s.ears, mid, 5.2 * s.ears, .fin, k: 3.0, up: V3(0, 1, 0))
+        add(mid, 5.2 * s.ears, peak, 1.3 * s.ears, .fin, k: 1.8, up: V3(0, 1, 0))
+        add(trailRoot, 6.0 * s.ears, mid, 4.4 * s.ears, .fin, k: 2.8, up: V3(0, 1, 0))
+        let d2 = pose.hip + V3(-4, 0, hr * 0.68)
+        add(d2, 3.6, d2 + V3(-6, 0, 7.5), 1.0, .fin, k: 1.5, up: V3(0, 1, 0))
     }
 
     // Crests:锯齿背刺, stegosaur plates, triceratops frill and horns.

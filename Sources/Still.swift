@@ -8,6 +8,8 @@ enum Still {
         guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let a = Animator(); a.heading = heading
         a.isFish = s.animal.isFish
+        a.isShark = s.animal.isShark
+        a.isSeal = s.animal.isSeal
         a.isBird = s.animal.isBird
         a.birdIsGoose = s.animal == .goose
         if act == .walk { a.gait = 1.6 } else if act == .run { a.gait = 2.6 }

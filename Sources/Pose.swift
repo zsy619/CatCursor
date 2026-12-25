@@ -173,6 +173,10 @@ final class Animator {
     /// Set when the current character is a fish: the body plan and the poses change
     /// completely, because a fish swims instead of walking on four legs.
     var isFish = false
+    /// Set when the current character is a shark.
+    var isShark = false
+    /// Set when the current character is a seal.
+    var isSeal = false
     /// Set when the current character is a bird (rooster or goose).
     var isBird = false
     private var blinkAt: Float = 2, twitchAt: Float = 3
@@ -251,7 +255,8 @@ final class Animator {
     }
 
     private func target() -> Pose {
-        if isFish { return fishTarget() }
+        if isFish || isShark { return fishTarget() }
+        if isSeal { return sealTarget() }
         if isBird { return birdTarget() }
         var p = Pose()
         let breathe = sin(time * 2.4)
@@ -427,9 +432,9 @@ final class Animator {
     /// Each action maps onto a swimming motion rather than a mammalian one.
     private func fishTarget() -> Pose {
         var p = Pose()
-        p.hip = V3(-18, 0, 25)
-        p.chest = V3(10, 0, 28)
-        p.head = V3(26, 0, 30)
+        p.hip = V3(isShark ? -20 : -18, 0, 25)
+        p.chest = V3(isShark ? 12 : 10, 0, 28)
+        p.head = V3(isShark ? 29 : 26, 0, isShark ? 29 : 30)
         p.headPitch = 0.04
         p.headRoll = 0
         p.headYaw = 0
@@ -491,6 +496,15 @@ final class Animator {
             // A sprinting fish arches and drives forward.
             p.lift = 3.5
             p.hip = V3(-19, 0, 26); p.chest = V3(11, 0, 29); p.head = V3(28, 0, 31)
+        case .leftPaw, .rightPaw, .bothPaws:
+            if isShark {
+                let k = t < 0.09 ? t / 0.09 : max(0, 1 - (t - 0.09) / 0.26)
+                p.mouth = k * 0.9
+                p.head.x += k * 4
+                p.headPitch = 0.04 + k * 0.16
+                p.fl.z = (act != .rightPaw ? 1 : 0) * k * 8
+                p.fr.z = (act != .leftPaw ? 1 : 0) * k * 8
+            }
         case .meow, .purr:
             p.mouth = smooth(t / 0.12) * (1 - smooth((t - 0.8) / 0.25))
             p.headPitch = 0.04 + p.mouth * 0.22
@@ -517,6 +531,96 @@ final class Animator {
         let look = wrapAngle(-.pi / 2 - heading)
         if act == .idle || act == .walk || act == .run {
             p.headYaw = max(-0.22, min(0.22, look))
+        }
+        return p
+    }
+
+    /// The seal body plan: a plump teardrop body with front flippers and tucked hind tail flippers
+    /// that galumphs forward with a bouncy inchworm rhythm.
+    private func sealTarget() -> Pose {
+        var p = Pose()
+        p.hip = V3(-16, 0, 17)
+        p.chest = V3(10, 0, 24)
+        p.head = V3(23, 0, 39)
+        p.headPitch = 0.08
+        p.headRoll = 0
+        p.headYaw = 0
+        p.earBack = 0
+        p.fl = V3(10, 14, 4); p.fr = V3(10, -14, 4)
+        p.hl = V3(-18, 5, 4); p.hr = V3(-18, -5, 4)
+        p.tailBase = V3(-11, 0, 2)
+        p.tailUp = 0.12
+        p.tailCurl = 0.04
+        p.tailSide = 0
+        p.tailSideCurl = 0
+        p.tailWave = 0.25
+        p.hipR = 15.5
+        p.chestR = 18.5
+        p.squash = 0
+        p.lift = 0
+        p.eyeOpen = 1
+
+        let w: Float = phase * 2 * .pi
+        let breathe = sin(time * 2.2)
+        switch act {
+        case .walk, .drag:
+            let bounce = max(0, sin(w))
+            let row = sin(w)
+            p.chest.z += bounce * 5.0
+            p.head.z += bounce * 6.0
+            p.head.x += row * 3.0
+            p.hip.x += sin(w - 1.1) * 3.5
+            p.hip.z += max(0, sin(w - 1.2)) * 2.5
+            p.squash = sin(w) * 0.07
+            p.fl = V3(10 + row * 7, 15, 4 + bounce * 6)
+            p.fr = V3(10 + row * 7, -15, 4 + bounce * 6)
+            p.tailSide = sin(w) * 0.22
+        case .run:
+            let bounce = abs(sin(w))
+            let row = sin(w)
+            p.lift = bounce * 4.0
+            p.chest.z += bounce * 6.5
+            p.head.z += bounce * 7.5
+            p.head.x += row * 4.5
+            p.squash = sin(w * 2) * 0.09
+            p.fl = V3(11 + row * 9, 16, 5 + bounce * 8)
+            p.fr = V3(11 + row * 9, -16, 5 + bounce * 8)
+            p.tailSide = sin(w) * 0.32
+        case .sit:
+            p.hip = V3(-14, 0, 16); p.chest = V3(9, 0, 31); p.head = V3(18, 0, 50)
+            p.headPitch = -0.18
+            p.fl = V3(12, 13, 5); p.fr = V3(12, -13, 5)
+        case .lieDown, .sleep:
+            p.hip = V3(-17, 0, 14); p.chest = V3(9, 0, 18); p.head = V3(23, 0, 26 + breathe * 0.8)
+            p.headPitch = 0.22
+            p.hipR = 16; p.chestR = 18
+            p.fl = V3(8, 13, 2); p.fr = V3(8, -13, 2)
+        case .leftPaw, .rightPaw, .bothPaws:
+            let k = t < 0.08 ? t / 0.08 : max(0, 1 - (t - 0.08) / 0.32)
+            p.chest.z += k * 4; p.head.z += k * 5; p.headPitch = -0.15 * k
+            if act != .rightPaw { p.fl = V3(16, 12 - k * 4, 4 + k * 14) }
+            if act != .leftPaw { p.fr = V3(16, -12 + k * 4, 4 + k * 14) }
+        case .meow, .purr:
+            let k = smooth(t / 0.12) * (1 - smooth((t - 0.75) / 0.25))
+            p.mouth = k
+            p.head.z += 5 * k; p.headPitch = -0.25 * k
+            p.fl.z += 4 * k; p.fr.z += 4 * k
+        case .roll:
+            p.rollY = rollAngle
+            p.hip = V3(-10, 0, 20); p.chest = V3(8, 0, 22); p.head = V3(18, 0, 28)
+        case .stretch, .wake:
+            let k = sin(min(1, t) * .pi)
+            p.chest.z += 7 * k; p.head.z += 12 * k; p.headPitch = -0.28 * k
+        case .loading:
+            p.headRoll = sin(time * 2.6) * 0.22
+        default:
+            p.head.z += breathe * 0.9; p.chest.z += breathe * 0.5
+            p.tailSide = sin(time * 1.4) * 0.15
+        }
+
+        let look = wrapAngle(-.pi / 2 - heading)
+        if act == .idle || act == .sit || act == .walk || act == .run {
+            p.headYaw = max(-0.24, min(0.24, look))
         }
         return p
     }

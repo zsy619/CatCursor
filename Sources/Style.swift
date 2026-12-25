@@ -2,7 +2,7 @@ import AppKit
 import simd
 
 enum Animal: String, Codable, CaseIterable, Identifiable {
-    case cat, fox, bunny, bear, dog, picture, panda, redpanda, trex, triceratops, stegosaurus, pinkdino, fish, rooster, goose
+    case cat, fox, bunny, bear, dog, picture, panda, redpanda, trex, triceratops, stegosaurus, pinkdino, fish, rooster, goose, shark, seal
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -21,11 +21,19 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .fish: return "游鱼 · Fish"
         case .rooster: return "公鸡 · Rooster"
         case .goose: return "鹅 · Goose"
+        case .shark: return "鲨鱼 · Shark"
+        case .seal: return "海豹 · Seal"
         }
     }
     var isDino: Bool { self == .trex || self == .triceratops || self == .stegosaurus || self == .pinkdino }
     var isPanda: Bool { self == .panda || self == .redpanda }
     var isFish: Bool { self == .fish }
+    var isShark: Bool { self == .shark }
+    var isSeal: Bool { self == .seal }
+    /// Ocean animals have no land legs: goldfish/tang, shark, and seal.
+    var isOcean: Bool { self == .fish || self == .shark || self == .seal }
+    /// Fluid swimmers share a horizontal S-wave swimming gait.
+    var isSwimmer: Bool { self == .fish || self == .shark }
     /// Birds share a body plan: two legs, a beak, wings and a fan of tail feathers.
     var isBird: Bool { self == .rooster || self == .goose }
     /// Tail used when the style leaves the tail type on "follow species".
@@ -63,6 +71,8 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .fish: return "BLUB!"
         case .rooster: return "COCK-A-DOODLE!"
         case .goose: return "HONK!"
+        case .shark: return "CHOMP!"
+        case .seal: return "ARF!"
         }
     }
 }
@@ -158,7 +168,9 @@ struct Style: Codable, Identifiable, Equatable {
         "goldfish": "金鱼",
         "tangfish": "蓝吊鱼",
         "rooster": "公鸡",
-        "goose": "鹅"
+        "goose": "鹅",
+        "shark": "大白鲨",
+        "seal": "小海豹"
     ]
 
     var displayName: String {
@@ -193,6 +205,8 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "tangfish", name: "Blue Tang", animal: .fish, pattern: .scales, fur: "3F7BD6", fur2: "F5D64A", eye: "101820", pupil: "000000", pupilSize: 0.8, eyeSize: 1.05, outline: "EAF4FF", inner: "FFD166", nose: false, accent: "F5D64A", accessoryColor: "FFC24D", chub: 1.22, head: 1.02, tail: 1.05, fluff: 1.1, word: "BLUB!"),
         Style(id: "rooster", name: "Rooster", animal: .rooster, pattern: .feather, fur: "C33A1E", fur2: "F2C14E", eye: "F2A516", pupil: "1A1008", pupilSize: 0.74, eyeSize: 1.02, outline: "FFF6E8", inner: "F5A516", nose: false, accent: "E8452F", accessoryColor: "E8452F", chub: 1.06, head: 0.98, ears: 1.0, tail: 1.35, fluff: 1.9, word: "COCK-A-DOODLE!"),
         Style(id: "goose", name: "Goose", animal: .goose, pattern: .feather, fur: "FBFAF6", fur2: "E4E2DA", eye: "2A2018", pupil: "120C08", pupilSize: 0.8, eyeSize: 1.0, outline: "FFFFFF", inner: "F5C542", nose: false, accent: "F5A516", accessoryColor: "F5761A", chub: 1.14, head: 0.95, ears: 1.0, tail: 1.05, fluff: 1.2, word: "HONK!"),
+        Style(id: "shark", name: "Great White Shark", animal: .shark, pattern: .belly, fur: "4A6D8C", fur2: "F4F7FA", eye: "1A2430", pupil: "05080C", pupilSize: 0.84, eyeSize: 1.02, outline: "EBF3FA", inner: "3B5A75", nose: false, accent: "6E95B8", accessoryColor: "3A5770", chub: 1.08, head: 1.02, ears: 1.15, tail: 1.25, fluff: 1.0, word: "CHOMP!"),
+        Style(id: "seal", name: "Harbor Seal", animal: .seal, pattern: .spots, fur: "ECEEEB", fur2: "B4BBC2", eye: "1A1816", pupil: "080808", pupilSize: 0.88, eyeSize: 1.18, outline: "FFFFFF", inner: "C5CBD0", nose: true, accent: "8EA2B2", accessoryColor: "9AA6B2", chub: 1.26, head: 1.04, ears: 1.0, tail: 1.05, fluff: 1.0, word: "ARF!"),
     ]
     var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
 
@@ -201,7 +215,7 @@ struct Style: Codable, Identifiable, Equatable {
         var s = Style()
         s.id = UUID().uuidString
         s.name = ["饼干 Biscuit", "像素 Pixel", "麻薯 Mochi", "面条 Noodle", "华夫 Waffles", "酸瓜 Pickle", "彗星 Comet", "橄榄 Olive", "豆腐 Tofu", "闪电 Ziggy"].randomElement()!
-        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .panda, .redpanda, .trex, .triceratops, .stegosaurus, .pinkdino, .fish, .rooster, .goose].randomElement()!
+        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .panda, .redpanda, .trex, .triceratops, .stegosaurus, .pinkdino, .fish, .rooster, .goose, .shark, .seal].randomElement()!
         s.word = s.animal.word
         s.pattern = Pattern.allCases.randomElement()!
         let h = CGFloat.random(in: 0...1), dark = Bool.random()

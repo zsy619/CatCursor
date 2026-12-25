@@ -197,12 +197,24 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         }
         if (pat < 6 || pat == 9 || pat == 10) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
         else if (pat == 8) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
-        if (part == 17) {                                           // fish fins: thin and translucent
-            col = mix(col, u.inner.rgb, 0.45);
-            // Fin rays read as faint stripes along the fin.
-            float ray = abs(fract(T * 6.0 + part) - .5) * 2;
-            col = mix(col, u.fur.rgb, smoothstep(.35, .0, ray) * 0.35);
+        if (part == 17) {                                           // fins & flippers
+            if (u.p3.z == 15) {
+                col = u.fur.rgb * mix(.84, 1.06, clamp(nrm.y * .5 + .6, 0.0, 1.0));
+            } else if (u.p3.z == 16) {
+                col = mix(u.fur.rgb, u.fur2.rgb, .55) * mix(.86, 1.05, clamp(nrm.y * .5 + .6, 0.0, 1.0));
+            } else {
+                col = mix(col, u.inner.rgb, 0.45);
+                float ray = abs(fract(T * 6.0 + part) - .5) * 2;
+                col = mix(col, u.fur.rgb, smoothstep(.35, .0, ray) * 0.35);
+            }
         }
+        if (u.p3.z == 15 && (part == 0 || part == 1)) {             // shark gill slits behind the head
+            float gillBand = smoothstep(.62, .68, T) * (1.0 - smoothstep(.86, .92, T));
+            float sideBand = smoothstep(-.18, .02, dorsal) * (1.0 - smoothstep(.36, .52, dorsal));
+            float slits = smoothstep(.34, .12, abs(fract(T * 14.0) - .5) * 2.0);
+            col = mix(col, u.line.rgb * .62, gillBand * sideBand * slits * .65);
+        }
+        if (u.p3.z == 16 && part == 12) col = u.fur.rgb * mix(.94, 1.02, clamp(nrm.y * .5 + .6, 0.0, 1.0));
         if (int(u.p4.y) == 2 && part == 9) {                                   // ringed bushy tail
             float band = abs(fract(T * 4.2) - .5) * 2;
             float ring = smoothstep(.42, .58, band);
@@ -289,9 +301,9 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         }
     }
     if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4) && isHead && vF.z > -.25) { // nose, sits on the muzzle tip
-        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : .97));
+        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : (u.p3.z == 16 ? 1.08 : .97)));
         float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (reach > 1.05 ? .24 : .26)) * u.headC.w;
-        float2 g = (p - c) / u.headC.w; float3 nc = reach > 1.05 ? float3(.1, .07, .07) : float3(.93, .50, .55);
+        float2 g = (p - c) / u.headC.w; float3 nc = (reach > 1.05 || u.p3.z == 16) ? float3(.1, .09, .09) : float3(.93, .50, .55);
         float w2 = (reach > 1.05 ? .15 : .085) * max(.55, abs(vF.z)), h2 = reach > 1.05 ? .11 : .06;
         col = mix(col, nc, cover((length(g / float2(w2, h2)) - 1) * h2, aa / u.headC.w));
     }
