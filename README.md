@@ -1,0 +1,65 @@
+# 喵趣光标 · CatCursor (macOS 原生桌面应用)
+
+基于开源项目 [brocketdesign/cat-cursor](https://github.com/brocketdesign/cat-cursor) 的 Metal + AppKit 程序化骨骼与弹簧物理引擎底座，深度融合桌面交互体验打造的 **macOS 原生 Swift 桌面光标宠物与动作工坊应用**（零第三方依赖，仅使用系统框架）。
+
+## 核心特性
+
+1. **12 个内置角色 + 无限 DIY 捏脸**
+   - 内置午夜黑猫（Midnight）、橘子虎斑（Marmalade）、燕尾绅士（Tuxedo）、三花团子（Calico）、暹罗奶茶（Siamese）、烟灰胖喵（Smoke）、绒尾赤狐（Fox）、垂耳雪兔（Bunny）、蜂蜜棕熊（Bear）、奶斑小狗（Puppy）、圣诞黑喵（Santa Paws）与萌蛙表情（Emoji）。
+   - 支持中英双语界面、毛色/花纹/耳型/尾型/眼型/配饰/体型滑块与自定义贴纸图片，修改即实时应用到桌面宠物。
+2. **20 种程序化弹簧动作状态**
+   - 覆盖待机（Idle）、散步（Walk）、奔跑（Run）、坐姿（Sit）、等待（Loading）、趴卧（Lie down）、睡觉（Sleep + 飘动 Zzz）、醒来（Wake up）、左爪/右爪/双爪（Left/Right/Both paws）、旋转摔倒（Spin & fall + 星星）、呼噜转圈（Purr & turn + 爱心）、伸懒腰（Stretch）、叫声气泡（Voice）、翻滚（Roll）、滚轮拉长（Scroll stretch）、刨地嗅探（Dig/sniff + 尘土）、轻摇（Shake gently）与剧烈摇晕（Shake hard + 晕眩水洼与蚊香眼）。
+3. **骨骼视图（Show Bones）与窗口顶栏攀爬（Window Perching）**
+   - 实时绘制红（脊柱）、蓝（四肢关节）、黄（末梢）关节点与虚线骨链，同时支持桌面悬浮层和控制中心预览。
+   - 利用 `CGWindowListCopyWindowInfo` 优雅检测屏幕可见窗口顶栏，鼠标悬停窗口顶部时宠物会跳上顶栏巡逻或趴卧（无需强制辅助功能权限，取不到时自动静默降级）。
+4. **原生 4 标签控制中心（`NSTabView`）**
+   - **游乐场（Playground）**：可交互微缩桌面沙盒（拖拽毛线球 + 测试窗口顶栏攀爬）、12 格动作快捷触发与实时桌面控制。
+   - **捏脸工坊（Make Your Own）**：完整 DIY 外观编辑器与光标行为设置。
+   - **骨骼与机制（Mechanism）**：居中 Metal 预览台、20 动作选择器、3×3 朝向方向盘、24 帧进度条、单帧步进与 0.25x/0.5x/1x 倍速播放。
+   - **帧动画表（Sprite Sheet）**：实时 24 帧（6×4）网格预览，点击任意帧跳转单帧检查，支持通过 `NSSavePanel` 一键导出透明 PNG 精灵图。
+5. **物理毛线球、真实音效与省电帧率**
+   - 支持抛甩/回弹毛线球；内置 11 个真实 WAV 互动音效并支持音量/静音调节；静止或打盹时自动降至 30fps / 15fps 节省 CPU。
+
+## 目录结构
+
+```text
+CatCursor/
+├── build.sh                  # 一键原生编译、图标生成、音频打包与 ad-hoc 签名脚本
+├── README.md                 # 项目说明文档
+├── Sounds/                   # 11 个真实 WAV 互动音效
+└── Sources/
+    ├── main.swift            # 菜单栏、全局快捷键 (⌃⌥⌘C) 与应用生命周期
+    ├── Model.swift           # 持久化配置与自定义样式存储
+    ├── Style.swift           # 12 个内置角色与 DIY 样式数据模型
+    ├── Pose.swift            # 20+ 种动作状态与弹簧骨骼动力学
+    ├── Rig.swift             # 3D 投影骨骼与图元构建
+    ├── Renderer.swift        # Metal 渲染管线与自定义着色器
+    ├── Effects.swift         # 气泡/Zzz/爱心/星星/尘土/晕眩水洼与红蓝黄虚线骨骼
+    ├── CatView.swift         # Metal + CoreAnimation 实时视图
+    ├── Follower.swift        # 光标追踪、窗口顶栏攀爬与行为状态机
+    ├── Overlay.swift         # 桌面悬浮层、WindowPerchScanner、物理毛线球与自适应帧率
+    ├── Still.swift           # 图标、缩略图与 24 帧透明 PNG 精灵图渲染导出
+    ├── Studio.swift          # 原生 4 标签 NSTabView 控制中心
+    ├── Sounds.swift          # AVAudioPlayer 音效管理
+    └── SelfTest.swift        # 逻辑自测 (--logictest)
+```
+
+## 编译与运行
+
+```bash
+# 编译当前架构（Apple Silicon / Intel 自动识别）并打包 build/CatCursor.app
+./build.sh
+
+# 如需编译通用二进制 (arm64 + x86_64)
+./build.sh --universal
+
+# 启动应用
+open build/CatCursor.app
+
+# 运行内置状态机逻辑自测
+./build/CatCursor.app/Contents/MacOS/CatCursor --logictest
+```
+
+## 开源致谢
+
+本项目以 MIT 协议开源项目 [brocketdesign/cat-cursor](https://github.com/brocketdesign/cat-cursor) 为核心引擎底座进行深度融合与扩展，特此致谢原作者。
