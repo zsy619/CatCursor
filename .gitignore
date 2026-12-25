@@ -1,3 +1,91 @@
+# ─────────────────────────────────────────────────────────────
+# CatCursor · 喵趣光标
+# 原生 macOS 桌面宠物 · Swift + AppKit + Metal + CoreAnimation
+# 构建方式：./build.sh（swiftc 直接编译，无 Xcode 工程、无 SPM）
+# ─────────────────────────────────────────────────────────────
+
+# ── 构建产物 ────────────────────────────────────────────────
+# build.sh 产出 build/CatCursor.app 与 build/Cat.iconset
 build/
+*.app/
+*.iconset/
+*.icns
+
+# swiftc 直接输出的二进制（build.sh 会重命名为 .app 内的可执行文件）
+CatCursor
+*.o
+*.d
+*.swiftmodule
+*.swiftdoc
+*.swiftsourceinfo
+*.dSYM/
+*.dSYM.zip
+
+# ── 编译中间产物 / 临时文件 ─────────────────────────────────
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*~
+*.swp
+.*.swp
+.*.sw?
+
+# ── macOS 系统文件 ─────────────────────────────────────────
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+.TemporaryItems
+.apdisk
+Icon?
+
+# ── 用户数据与运行时产物 ───────────────────────────────────
+# 自定义角色样式、导入的贴纸图片会被存到
+# ~/Library/Application Support/Cat Cursor/ （见 Sources/Model.swift）
+# 若有人把该目录拷进仓库，此处兜底忽略
+Cat Cursor/
+*.catcursor
+
+# 测试与诊断输出（Sources/SelfTest.swift 的 --logictest / --selftest）
+*.log
+test-output/
+diag*.txt
+*.sheet.png
+*.chars.png
+
+# ── 开发者本地脚本与笔记 ───────────────────────────────────
+# 本地调试/插桩脚本，不属于产品代码
+scratch/
+notes/
+*.local.sh
+.env
+.env.*
+
+# ── 编辑器 / IDE ───────────────────────────────────────────
+.vscode/
+.idea/
 *.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+xcuserdata/
+*.moved-aside
+*.hmap
+*.ipa
+*.pbxuser
+!*.xcodeproj/project.pbxproj
+!*.xcworkspace/contents.xcworkspacedata
+
+# ── 语言 / 区域文件 ───────────────────────────────────────
+*.lproj/
+*.mo
+*.po
+
+# ── 明确保留（防止被上面的通配规则误伤）────────────────────
+!Sources/
+!Sounds/
+!build.sh
+!README.md
