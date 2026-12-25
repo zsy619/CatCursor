@@ -216,7 +216,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
             col = mix(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
         }
-    } else if (part >= 13) {                                                   // spikes, plates, frill, horns
+    } else if (part >= 13 && part <= 16) {                                     // spikes, plates, frill, horns (bird parts 18-21 are coloured below)
         float shadeK = mix(.80, 1.06, clamp(nrm.y * .5 + .6, 0.0, 1.0));
         col = u.acc.rgb * shadeK;
         if (part == 14) col *= mix(.86, 1.08, T);                               // plates lighter toward the rim
@@ -225,10 +225,14 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     } else if (part == 10) col = u.acc.rgb * mix(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
     else if (part == 11) col = float3(.985, .98, .96) * mix(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
     else if (part == 18) col = u.acc.rgb * mix(.86, 1.08, clamp(nrm.y * .5 + .6, 0.0, 1.0));   // comb
-    else if (part == 19) col = u.inner.rgb * mix(.88, 1.06, clamp(nrm.y * .5 + .6, 0.0, 1.0));  // beak
+    else if (part == 19) {                                                                             // beak, and the birds' legs and feet
+        float3 beakC = u.p3.z == 14 ? mix(u.acc.rgb, u.inner.rgb, .25) : u.inner.rgb;
+        col = beakC * mix(.88, 1.06, clamp(nrm.y * .5 + .6, 0.0, 1.0));
+    }
     else if (part == 20) col = u.acc.rgb * mix(.82, 1.02, clamp(nrm.y * .5 + .6, 0.0, 1.0));   // wattle
     else if (part == 21) {                                                                             // tail plumes
-        col = mix(u.fur.rgb, u.fur2.rgb, .45) * mix(.82, 1.10, clamp(nrm.y * .5 + .6, 0.0, 1.0));
+        float3 plumeC = u.p3.z == 13 ? mix(u.fur.rgb, u.acc.rgb, .35) : mix(u.fur.rgb, u.fur2.rgb, .45);
+        col = plumeC * mix(.82, 1.10, clamp(nrm.y * .5 + .6, 0.0, 1.0));
         // The barbs of a feather read as faint lengthwise streaks.
         float barb = abs(fract(T * 9.0) - .5) * 2;
         col = mix(col, u.fur.rgb, smoothstep(.42, .0, barb) * .30);

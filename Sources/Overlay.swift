@@ -20,7 +20,10 @@ enum SystemPointer {
         guard ready else { return }
         if hidden == 0 { if CGDisplayHideCursor(CGMainDisplayID()) == .success { hidden = 1 } }
         else if visible {
-            CGDisplayShowCursor(CGMainDisplayID()); CGDisplayHideCursor(CGMainDisplayID())
+            // Something (an app activating, a cursor change) brought the arrow back.
+            // Hide it again directly. The old code called CGDisplayShowCursor first, which
+            // flashed the arrow on for a frame every time this ran (every 6 frames).
+            CGDisplayHideCursor(CGMainDisplayID())
         }
     }
     static func show() { if hidden > 0 { CGDisplayShowCursor(CGMainDisplayID()); hidden = 0 } }
@@ -139,8 +142,8 @@ final class Overlay: NSObject {
         // Track the pointer from the event stream so the cat knows the exact speed and
         // direction of the cursor instead of guessing it from the frame-to-frame delta.
         let onMove: (NSEvent) -> Void = { [weak self] e in self?.note(e) }
-        if let g = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: onMove) { monitors.append(g) }
-        if let l = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { e in onMove(e); return e }) { monitors.append(l) }
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged], handler: onMove) { monitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged], handler: { e in onMove(e); return e }) { monitors.append(l) }
         let nc = NSWorkspace.shared.notificationCenter
         observers = [nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
                      nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) }]
@@ -182,14 +185,14 @@ final class Overlay: NSObject {
         var m = MouseSample()
         // Prefer the event-stream position and velocity: it is newer than the last
         // polled sample and gives the exact cursor speed.
+        // Position always comes from the live cursor location. The event-stream position
+        // missed drags and pointer warps, so the dot and the pet froze and then jumped.
+        m.p = NSEvent.mouseLocation
         if pointerValid {
             // If no move event arrived recently the pointer is standing still, so the
             // stored velocity is stale and must decay to zero.
             if CACurrentMediaTime() - pointerAt > 0.1 { pointerVX = 0; pointerVY = 0 }
-            m.p = pointerP
             m.vx = pointerVX; m.vy = pointerVY; m.hasV = true
-        } else {
-            m.p = NSEvent.mouseLocation
         }
         let b = NSEvent.pressedMouseButtons; m.left = b & 1 != 0; m.right = b & 2 != 0; m.other = b & 4 != 0
         let c = readCounts()
@@ -268,7 +271,7 @@ final class Overlay: NSObject {
         let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
         // A fast-moving cursor needs the extra frames, otherwise the cat visibly lags
         // behind a quick flick of the mouse.
-        let fast = max(fabs(pointerVX), fabs(pointerVY)) > 900
+        let fast = max(abs(pointerVX), abs(pointerVY)) > 900
         let want: Float = (follower.anim.act == .sleep && follower.idle > 45) ? 15 : (quiet ? 30 : (fast ? 120 : 60))
         if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
     }

@@ -525,8 +525,6 @@ final class Animator {
     /// A goose carries a long S-curved neck; a rooster is compact with a high tail.
     private func birdTarget() -> Pose {
         var p = Pose()
-        let goose: Float = isGoose ? 1.0 : 0.0
-        let tall: Float = 1 + goose * 0.55
 
         // Torso: higher and more upright than a four-legged animal.
         p.hip = V3(-13, 0, 30)

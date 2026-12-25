@@ -44,8 +44,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     // The bone chains are only needed for the "Show Bones" overlay, so they are not
     // computed at all in the normal render path.
     out.wantBones = bones
-    var pose = poseIn
-    let fish = s.animal.isFish
+    let pose = poseIn
     let ch = cos(heading), sh = sin(heading)
     let cx = cos(pose.rollX), sx = sin(pose.rollX), cy = cos(pose.rollY), sy = sin(pose.rollY)
     let pivot: Float = 23
@@ -92,20 +91,24 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     func H(_ f: Float, _ l: Float, _ u: Float) -> V3 { pose.head + (F * f + L * l + U * u) * hs }
     let neckEnd = simd_mix(pose.chest, pose.head, V3(repeating: 0.6))
     if s.animal.isBird {
-        // A bird's neck is a chain of tapered segments rather than one thick tube.
-        // A goose gets a long S-curved neck, a rooster a short stout one.
-        let goose: Float = s.animal == .goose ? 1.0 : 0.0
-        let segs = goose > 0 ? 5 : 3
-        var prev = pose.chest
-        var prevR = cr * 0.9
-        for i in 1...segs {
-            let t = Float(i) / Float(segs)
-            // The neck bows forward: the head reaches out ahead of the chest.
-            let bow: Float = goose * 7.0
-            let q = simd_mix(pose.chest, pose.head, V3(repeating: t)) + V3(bow * sin(t * .pi), 0, 0)
-            let r = mix(prevR, 8.5 * hs, t)
-            add(prev, prevR, q, r, .neck, k: 7, up: dorsal, t0: t - 1.0 / Float(segs), t1: t)
-            prev = q; prevR = r
+        // Birds: a rooster has a short, feathered neck; a goose has a long, slim S-curved neck
+        // that rises from the chest, bows back, then curves forward into the small head.
+        if s.animal == .goose {
+            let c = pose.chest, h = pose.head
+            let pts: [(V3, Float)] = [
+                (c + V3(1, 0, 2), 8.2 * hs),
+                (simd_mix(c, h, V3(repeating: 0.30)) + V3(-5.5, 0, 0), 6.2 * hs),
+                (simd_mix(c, h, V3(repeating: 0.58)) + V3(-4.5, 0, 0), 5.3 * hs),
+                (simd_mix(c, h, V3(repeating: 0.82)) + V3(0.5, 0, 0), 4.9 * hs),
+                (h + V3(-1, 0, -6) * hs, 5.2 * hs),
+            ]
+            for i in 1..<pts.count {
+                add(pts[i - 1].0, pts[i - 1].1, pts[i].0, pts[i].1, .neck, k: 4, up: dorsal, t0: Float(i - 1) / 4, t1: Float(i) / 4)
+            }
+        } else {
+            let c = pose.chest
+            add(c + V3(0, 0, 2), cr * 0.78, simd_mix(c, pose.head, V3(repeating: 0.6)) + V3(1, 0, 0), 10.5 * hs, .neck, k: 7, up: dorsal, t0: 0, t1: 0.6)
+            add(simd_mix(c, pose.head, V3(repeating: 0.6)) + V3(1, 0, 0), 10.5 * hs, pose.head + V3(-1, 0, -7) * hs, 8.5 * hs, .neck, k: 6, up: dorsal, t0: 0.6, t1: 1)
         }
     } else {
         add(pose.chest, cr * 0.92, neckEnd, 13 * hs, .neck, k: 9, up: dorsal)
@@ -113,7 +116,8 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     let R = 19 * hs
     if s.animal.isBird {
         // Birds have proportionally smaller, rounder heads than mammals.
-        add(H(-1.5, 0, 2), 13.5 * hs, H(3, 0, -3), 12 * hs, .head, k: 6, up: U)
+        if s.animal == .goose { add(H(-2, 0, 1), 10.2 * hs, H(3, 0, -1.5), 9.2 * hs, .head, k: 5, up: U) }
+        else { add(H(-1.5, 0, 1.5), 12.5 * hs, H(3, 0, -2.5), 11 * hs, .head, k: 6, up: U) }
     } else {
         add(H(-1.5, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, .head, k: 8, up: U)
     }
@@ -131,26 +135,25 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         // A fish has a blunt snout instead of a furry muzzle, and gill slits behind it.
         add(H(6, 0, -4), 11 * hs, H(15, 0, -6), 7 * hs, .muzzle, k: 3.5, up: U)
     }
-    if s.animal.isBird {
-        // A bird has a beak instead of a muzzle: a short cone for a goose, a
-        // sharper hooked one for a rooster.
-        let sharp: Float = s.animal == .rooster ? 1.0 : 0.0
-        add(H(6, 0, -4), 9.5 * hs, H(16 + sharp * 3, 0, -7 - sharp * 2), (3.4 - sharp * 1.4) * hs, .beak, k: 2.5, up: U)
-        if s.animal == .rooster {
-            // Comb: the serrated crest on top of the head.
-            let base = H(-1, 0, 13)
-            let teeth = 4
-            for i in 0..<teeth {
-                let t0 = Float(i) / Float(teeth), t1 = Float(i + 1) / Float(teeth)
-                let a0 = base + F * (-2 + 10 * t0) + U * (14 + 3 * sin(t0 * .pi))
-                let a1 = base + F * (-2 + 10 * t1) + U * (14 + 3 * sin(t1 * .pi))
-                add(a0, 3.4, a1, 3.4, .comb, k: 1.5, up: U)
-            }
-            // Wattles: the two red danglers under the beak.
-            for side in [Float(1), -1] {
-                add(H(11, side * 4, -10), 3.6, H(10, side * 5, -19), 2.4, .wattle, k: 1.5, up: U)
-            }
+    if s.animal == .rooster {
+        // Short, pointed yellow beak: a cone from the face to a sharp tip.
+        add(H(7.5, 0, -2.2), 4.2 * hs, H(20.5, 0, -6.2), 0.55 * hs, .beak, k: 1.2, up: U)
+        // Comb: four serrated lobes whose roots sit inside the crown and whose tips rise well above it.
+        let lobes: [(Float, Float, Float)] = [(-8.0, 9.0, 3.2), (-2.8, 13.0, 3.8), (2.6, 12.2, 3.7), (7.4, 8.6, 3.1)]
+        for (fx, hgt, rad) in lobes {
+            let base = H(fx, 0, 7.2)
+            add(base, rad * hs, base + U * hgt * hs - F * 0.8 * hs, rad * 0.38 * hs, .comb, k: 1.1, up: L)
         }
+        // Wattles: two red lobes hanging symmetrically under the beak.
+        for side in [Float(1), -1] {
+            add(H(10.2, side * 1.6, -7.2), 2.8 * hs, H(9.4, side * 2.0, -15.5), 2.3 * hs, .wattle, k: 1.0, up: U)
+        }
+    } else if s.animal == .goose {
+        // Broad, flat orange goose bill, slightly wider toward the tip, plus a small basal knob.
+        add(H(6.0, 0, -3.6), 3.0 * hs, H(21.5, 0, -4.8), 2.4 * hs, .beak, k: 1.2, up: U)
+        add(H(6.5, 3.6 * hs, -3.6), 2.2 * hs, H(21.0, 4.4 * hs, -4.8), 1.8 * hs, .beak, k: 1.6, up: U)
+        add(H(6.5, -3.6 * hs, -3.6), 2.2 * hs, H(21.0, -4.4 * hs, -4.8), 1.8 * hs, .beak, k: 1.6, up: U)
+        add(H(5.2, 0, 0.6), 3.2 * hs, H(8.0, 0, 3.4), 2.6 * hs, .beak, k: 1.6, up: U)
     }
 
     // Ears
@@ -177,9 +180,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             let swing = sin(time * 3.2 + side * 1.7) * 2.2
             add(H(-2, side * 11, -4), 9.5 * e, H(-13 - 6 * back, side * (23 + swing), -10 - 5 * e), 3.4 * e, .fin, k: 4, up: F)
         case .rooster, .goose:
-            // Birds have no external ears. A small tuft of feathers sits where the
-            // ear opening would be, which reads as a cheek tuft.
-            add(H(-4, side * 12, 2), 5.5 * e, H(-7, side * 14, 6), 3.0 * e, .ear, k: 3, up: F, side: side)
+            break                                   // birds have no external ears
         default:
             // Two bones, wide in the middle, for a leaf shape instead of a spike.
             let tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55)
@@ -199,7 +200,25 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(paw, 6.2, foot, 6, .paw, k: 2)
         if out.wantBones { out.bones.append([flat(root), flat(knee), flat(paw), flat(foot)]) }
     }
-    if !s.animal.isFish {
+    if s.animal.isBird {
+        // Two slender bird legs only, coloured like the beak (orange / yellow), with toes or a webbed foot.
+        for (side, paw) in [(Float(1), pose.hl), (Float(-1), pose.hr)] {
+            let root = pose.hip + V3(2, side * 5.5, -6)
+            let ankle = V3(paw.x - 1, paw.y, paw.z + 3.5)
+            add(root, 3.6, ankle, 2.3, .beak, k: 2)
+            add(ankle, 2.3, V3(paw.x, paw.y, max(paw.z, 1.6)), 2.0, .beak, k: 1.5)
+            let fx = paw.x, fy = paw.y, fz: Float = 1.4
+            if s.animal == .goose {
+                // Webbed foot: three toes joined by a flat web.
+                add(V3(fx - 1, fy, fz), 3.2, V3(fx + 9, fy, fz - 0.4), 4.6, .beak, k: 2)
+                for t in [Float(-1), 0, 1] { add(V3(fx + 1, fy, fz), 1.3, V3(fx + 10, fy + t * 4.2, fz - 0.5), 0.9, .beak, k: 1) }
+            } else {
+                for t in [Float(-1), 0, 1] { add(V3(fx, fy, fz), 1.5, V3(fx + 8.5, fy + t * 3.6, fz - 0.4), 0.8, .beak, k: 1) }
+                add(V3(fx, fy, fz), 1.3, V3(fx - 4.5, fy, fz - 0.2), 0.7, .beak, k: 1)   // back toe
+            }
+            if out.wantBones { out.bones.append([flat(root), flat(ankle), flat(paw)]) }
+        }
+    } else if !s.animal.isFish {
         leg(pose.chest + V3(0, 6, -3), pose.fl, front: true); leg(pose.chest + V3(0, -6, -3), pose.fr, front: true)
         leg(pose.hip + V3(-1, 7, -3), pose.hl, front: false); leg(pose.hip + V3(-1, -7, -3), pose.hr, front: false)
     }
@@ -216,14 +235,14 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     }
 
     if s.animal.isBird {
-        // Folded wings sit against the flanks: a broad shoulder tapering to a point
-        // that reaches past the tail.
+        // Folded wings lying along the flanks, body-coloured. They lift a little while walking or running.
+        let flap = (pose.fl.z + pose.fr.z) * 0.45
         for side in [Float(1), -1] {
-            let sh = pose.chest + V3(0, side * 10, -2)
-            let mid = pose.hip + V3(2, side * 12, -1)
-            let tip = pose.hip + V3(-16 - 6 * s.fluff, side * 9, -2)
-            add(sh, 9.0, mid, 7.0, .ear, k: 5, up: dorsal, t0: 0, t1: 0.55, side: side)
-            add(mid, 7.0, tip, 2.2, .ear, k: 3, up: dorsal, t0: 0.55, t1: 1, side: side)
+            let shoulder = pose.chest + V3(-1, side * (cr * 0.72), 3)
+            let mid = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + V3(0, side * (hr * 0.86), 1 + flap)
+            let tip = pose.hip + V3(-9, side * (hr * 0.62), -1 + flap * 1.4)
+            add(shoulder, 7.2, mid, 6.0, .body, k: 4, up: V3(0, side, 0), t0: 0, t1: 0.55, side: side)
+            add(mid, 6.0, tip, 2.4, .body, k: 2.5, up: V3(0, side, 0), t0: 0.55, t1: 1, side: side)
         }
     }
     // Tail
@@ -253,35 +272,32 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         tailPts.append((ped + V3(-len, sway * 1.5, spread), 2.4, 1))
         tailBones.append(flat(ped + V3(-len, sway * 1.5, spread)))
     } else if s.animal.isBird {
-        // A bird's tail is a fan of feathers rather than a tapering tube.
-        // The rooster gets two long sickle feathers arcing over its back; the goose
-        // gets a short, blunt fan.
-        let base = pose.hip + pose.tailBase
-        let sickle: Float = s.animal == .rooster ? 1.0 : 0.0
-        let sway = sin(time * 3.0) * 2.0
-        // Short coverts at the root of the fan.
-        add(base, 6.5 * s.chub, base + V3(-10, sway * 0.5, 1), 4.5 * s.chub, .tail, k: 3)
-        // The fan itself: a handful of feathers spreading out and back.
-        let fan = 5
-        for i in 0..<fan {
-            let f = (Float(i) / Float(fan - 1)) * 2 - 1          // -1 ... 1
-            let spread = f * (13 + 5 * s.fluff)
-            let len = (20 + 8 * s.fluff) * (1 - abs(f) * 0.18)
-            add(base + V3(-8, sway * 0.4, 1), 4.2 * s.chub,
-                base + V3(-len, spread, 3 + sickle * 6), 2.0, .plume, k: 2, up: V3(0, 0, 1))
-        }
-        if sickle > 0 {
-            // The two long sickle feathers that arch up and over the rooster's back.
-            for side in [Float(1), -1] {
-                let root = base + V3(-8, side * 3, 2)
-                let mid = base + V3(-26, side * 9, 22)
-                let tip = base + V3(-14, side * 12, 36)
-                add(root, 3.6, mid, 2.6, .plume, k: 2, up: V3(0, 0, 1))
-                add(mid, 2.6, tip, 1.2, .plume, k: 2, up: V3(0, 0, 1))
+        let base = pose.hip + V3(-hr * 0.75, 0, 2)
+        let sway = sin(time * 3.0) * 1.2
+        if s.animal == .rooster {
+            // Layered sickle tail: feathers sweep up and back, arch over, then droop forward.
+            add(base, 6.2 * s.chub, base + V3(-7, 0, 4), 4.2 * s.chub, .plume, k: 2.5)
+            let feathers: [(Float, Float, Float, Float)] = [
+                (0, 22, 42, 30), (3.2, 20, 36, 26), (-3.2, 20, 36, 26), (6.2, 17, 28, 20), (-6.2, 17, 28, 20)
+            ]
+            for f in feathers {
+                let sy = f.0, back = f.1, up = f.2, droop = f.3
+                let root = base + V3(-2, sy * 0.25, 1)
+                let mid = base + V3(-back * 0.85, sy * 0.7 + sway, up * 0.55)
+                let crestP = base + V3(-back * 1.05, sy + sway, up)
+                let tip = base + V3(-back * 1.35, sy * 1.2 + sway, up - droop)
+                add(root, 2.1, mid, 1.9, .plume, k: 0.8, up: V3(0, 0, 1))
+                add(mid, 1.9, crestP, 1.5, .plume, k: 0.7, up: V3(0, 0, 1))
+                add(crestP, 1.5, tip, 0.55, .plume, k: 0.6, up: V3(0, 0, 1))
+            }
+        } else {
+            // Goose: short, slightly upturned tail.
+            add(base, 6.5 * s.chub, base + V3(-9, 0, 3), 4.5 * s.chub, .plume, k: 3)
+            for f in [Float(-1), -0.5, 0, 0.5, 1] {
+                add(base + V3(-6, 0, 2), 3.4, base + V3(-17 + abs(f) * 2, f * 6.5, 7 + (1 - abs(f)) * 1.5), 1.6, .plume, k: 2, up: V3(0, 0, 1))
             }
         }
-        tailPts.append((base + V3(-20, 0, 3), 2.0, 1))
-        tailBones.append(flat(base + V3(-20, 0, 3)))
+        tailBones.append(flat(base + V3(-16, 0, 6)))
     } else {
         let dino = tailKind == .dino
         let n = 18, seg = 60 * s.tail * (dino ? 1.12 : 1) * (1 - pose.tuck * 0.55) / Float(n)
