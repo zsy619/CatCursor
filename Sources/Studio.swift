@@ -187,6 +187,7 @@ struct PlaygroundSandboxView: NSViewRepresentable {
                 let area = NSTrackingArea(rect: bounds, options: [.activeInKeyWindow, .mouseMoved, .inVisibleRect], owner: self, userInfo: nil)
                 addTrackingArea(area)
                 link = displayLink(target: self, selector: #selector(tick(_:)))
+                link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
                 link?.add(to: .main, forMode: .common)
             }
         }
@@ -290,6 +291,7 @@ struct PlaygroundSandboxView: NSViewRepresentable {
         }
 
         @objc private func tick(_ l: CADisplayLink) {
+            guard let w = window, w.isVisible, !w.isMiniaturized, !isHiddenOrHasHiddenAncestor else { return }
             let now = l.timestamp
             let dt = last == 0 ? 1 / 60.0 : min(0.05, now - last); last = now
 
@@ -372,7 +374,7 @@ struct PlaygroundTab: View {
         VStack(spacing: 14) {
             // Header
             HStack(spacing: 10) {
-                Image(nsImage: Still.head(model.current, px: 56).map { NSImage(cgImage: $0, size: NSSize(width: 28, height: 28)) } ?? NSImage())
+                Image(nsImage: Thumbs.image(model.current)).resizable().frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("游乐场 · 桌面沙盒测试").font(.system(size: 16, weight: .bold))
                     Text("当前角色：\(model.current.displayName) · 拖动毛线球或在右侧窗口顶栏悬停体验攀爬").font(.system(size: 11.5)).foregroundStyle(.secondary)
@@ -484,12 +486,17 @@ struct StageView: NSViewRepresentable {
         override func layout() { super.layout(); cat.frame = bounds }
         override func viewDidMoveToWindow() {
             link?.invalidate(); link = nil
-            if window != nil { link = displayLink(target: self, selector: #selector(tick(_:))); link?.add(to: .main, forMode: .common) }
+            if window != nil {
+                link = displayLink(target: self, selector: #selector(tick(_:)))
+                link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+                link?.add(to: .main, forMode: .common)
+            }
         }
         override func mouseDragged(with e: NSEvent) { stage.anim.heading = wrapAngle(stage.anim.heading + Float(e.deltaX) * 0.014) }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override var mouseDownCanMoveWindow: Bool { false }
         @objc func tick(_ l: CADisplayLink) {
+            guard let w = window, w.isVisible, !w.isMiniaturized, !isHiddenOrHasHiddenAncestor else { return }
             let dt = last == 0 ? 1 / 60.0 : min(0.05, l.timestamp - last); last = l.timestamp
             stage.anim.gait = stage.gait
             if stage.anim.finished { stage.anim.play(stage.act, restart: true) }
@@ -696,7 +703,11 @@ struct MechanismStageView: NSViewRepresentable {
         override func layout() { super.layout(); cat.frame = bounds }
         override func viewDidMoveToWindow() {
             link?.invalidate(); link = nil
-            if window != nil { link = displayLink(target: self, selector: #selector(tick(_:))); link?.add(to: .main, forMode: .common) }
+            if window != nil {
+                link = displayLink(target: self, selector: #selector(tick(_:)))
+                link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+                link?.add(to: .main, forMode: .common)
+            }
         }
         override func mouseDragged(with e: NSEvent) {
             state.mechHeading = wrapAngle(state.mechHeading + Float(e.deltaX) * 0.015)
@@ -705,6 +716,7 @@ struct MechanismStageView: NSViewRepresentable {
         override var mouseDownCanMoveWindow: Bool { false }
 
         @objc func tick(_ l: CADisplayLink) {
+            guard let w = window, w.isVisible, !w.isMiniaturized, !isHiddenOrHasHiddenAncestor else { return }
             let dt = last == 0 ? 1 / 60.0 : min(0.05, l.timestamp - last); last = l.timestamp
             let act = state.mechAct
             let dur = act.cycleDuration

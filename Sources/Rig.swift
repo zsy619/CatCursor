@@ -468,7 +468,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             x0 = min(x0, min(p.sh.x, p.sh.z) - sr); x1 = max(x1, max(p.sh.x, p.sh.z) + sr)
             y0 = min(y0, min(p.sh.y, p.sh.w) - sr); y1 = max(y1, max(p.sh.y, p.sh.w) + sr)
         }
-        out.u.bbox = SIMD4(x0 - 10, y0 - 10, x1 + 10, y1 + 10)
+        out.u.bbox = SIMD4(x0 - 24, y0 - 24, x1 + 24, y1 + 24)
     }
     out.head = V2(hc.x, hc.y)
     let e1 = flat(H(-4, 13, 38)), e2 = flat(H(-4, -13, 38))
@@ -485,10 +485,17 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
 
 import AppKit
 enum NSColorCache {
+    private static let lock = NSLock()
     private static var map: [String: SIMD4<Float>] = [:]
     static func rgba(_ h: String) -> SIMD4<Float> {
-        if let c = map[h] { return c }
+        lock.lock()
+        if let c = map[h] { lock.unlock(); return c }
+        lock.unlock()
+        let c = NSColor(hex: h).rgba
+        lock.lock()
         if map.count > 400 { map.removeAll() }
-        let c = NSColor(hex: h).rgba; map[h] = c; return c
+        map[h] = c
+        lock.unlock()
+        return c
     }
 }

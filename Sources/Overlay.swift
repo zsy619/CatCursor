@@ -21,12 +21,17 @@ enum SystemPointer {
         if hidden == 0 { if CGDisplayHideCursor(CGMainDisplayID()) == .success { hidden = 1 } }
         else if visible {
             // Something (an app activating, a cursor change) brought the arrow back.
-            // Hide it again directly. The old code called CGDisplayShowCursor first, which
-            // flashed the arrow on for a frame every time this ran (every 6 frames).
-            CGDisplayHideCursor(CGMainDisplayID())
+            // Hide it again directly without calling CGDisplayShowCursor first (which flashes the arrow),
+            // and keep the hide counter balanced so show() always restores the cursor cleanly.
+            if CGDisplayHideCursor(CGMainDisplayID()) == .success { hidden += 1 }
         }
     }
-    static func show() { if hidden > 0 { CGDisplayShowCursor(CGMainDisplayID()); hidden = 0 } }
+    static func show() {
+        while hidden > 0 {
+            CGDisplayShowCursor(CGMainDisplayID())
+            hidden -= 1
+        }
+    }
 }
 
 enum SystemVolume {
@@ -56,13 +61,13 @@ func overlayWindow(_ size: CGSize, level: Int) -> NSWindow {
 enum WindowPerchScanner {
     /// One pass over the window list that yields both the menu-open flag and the perch ledges.
     /// The old code walked the list twice every poll (once for the menu layer, once for the ledges).
-    static func scan() -> (ledges: [WindowLedge], menuOpen: Bool) {
+    static func scan(primaryHeight: CGFloat, includeLedges: Bool) -> (ledges: [WindowLedge], menuOpen: Bool) {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
             return ([], false)
         }
         var menuOpen = false
         for info in list where (info[kCGWindowLayer as String] as? Int) == 101 { menuOpen = true; break }
-        let primaryHeight = NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame.height ?? NSScreen.main?.frame.height ?? 900
+        guard includeLedges else { return ([], menuOpen) }
         let myPID = ProcessInfo.processInfo.processIdentifier
         var ledges: [WindowLedge] = []
         for info in list {
@@ -80,8 +85,6 @@ enum WindowPerchScanner {
         }
         return (ledges, menuOpen)
     }
-
-    static func scanLedges() -> [WindowLedge] { scan().ledges }
 
     static func nearestLedge(for pointer: CGPoint, in ledges: [WindowLedge], threshold: CGFloat = 42) -> WindowLedge? {
         var best: WindowLedge?
@@ -108,10 +111,8 @@ final class Overlay: NSObject {
     private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
     private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false, observers: [NSObjectProtocol] = []
     private var ledges: [WindowLedge] = []
-    /// Latest pointer state captured from the event stream. The display link only samples
-    /// the position, so the mouse monitor keeps the velocity exact and up to date.
-    private var pointerP = CGPoint.zero, pointerVX: CGFloat = 0, pointerVY: CGFloat = 0
-    private var pointerAt: CFTimeInterval = 0, pointerValid = false
+    private let scanQueue = DispatchQueue(label: "local.catcursor.windowscan", qos: .utility)
+    private var scanInFlight = false
     private var arrowSig = "", glyphSig = ""
     let yarn = Yarn()
     var script: ((Double) -> MouseSample?)?
@@ -139,11 +140,7 @@ final class Overlay: NSObject {
         let onScroll: (NSEvent) -> Void = { [weak self] e in self?.scroll += e.scrollingDeltaY == 0 ? e.scrollingDeltaX : e.scrollingDeltaY }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: onScroll) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { onScroll($0); return $0 }) { monitors.append(l) }
-        // Track the pointer from the event stream so the cat knows the exact speed and
-        // direction of the cursor instead of guessing it from the frame-to-frame delta.
-        let onMove: (NSEvent) -> Void = { [weak self] e in self?.note(e) }
-        if let g = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged], handler: onMove) { monitors.append(g) }
-        if let l = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged], handler: { e in onMove(e); return e }) { monitors.append(l) }
+
         let nc = NSWorkspace.shared.notificationCenter
         observers = [nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
                      nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) }]
@@ -167,33 +164,9 @@ final class Overlay: NSObject {
     }
     private static func signature(_ c: NSCursor) -> String { "\(c.image.size)\(c.hotSpot)" }
 
-    /// Records the newest pointer position and derives the velocity from the real
-    /// time between two move events.
-    private func note(_ e: NSEvent) {
-        let p = NSEvent.mouseLocation, now = CACurrentMediaTime()
-        if pointerValid, now > pointerAt {
-            let dt = now - pointerAt
-            if dt > 0.0005 {
-                pointerVX = (p.x - pointerP.x) / CGFloat(dt)
-                pointerVY = (p.y - pointerP.y) / CGFloat(dt)
-            }
-        }
-        pointerP = p; pointerAt = now; pointerValid = true
-    }
-
     private func sample() -> MouseSample {
         var m = MouseSample()
-        // Prefer the event-stream position and velocity: it is newer than the last
-        // polled sample and gives the exact cursor speed.
-        // Position always comes from the live cursor location. The event-stream position
-        // missed drags and pointer warps, so the dot and the pet froze and then jumped.
         m.p = NSEvent.mouseLocation
-        if pointerValid {
-            // If no move event arrived recently the pointer is standing still, so the
-            // stored velocity is stale and must decay to zero.
-            if CACurrentMediaTime() - pointerAt > 0.1 { pointerVX = 0; pointerVY = 0 }
-            m.vx = pointerVX; m.vy = pointerVY; m.hasV = true
-        }
         let b = NSEvent.pressedMouseButtons; m.left = b & 1 != 0; m.right = b & 2 != 0; m.other = b & 4 != 0
         let c = readCounts()
         m.leftClicks = Int(c[0] &- counts[0]); m.rightClicks = Int(c[1] &- counts[1]); m.otherClicks = Int(c[2] &- counts[2]); counts = c
@@ -207,13 +180,21 @@ final class Overlay: NSObject {
 
     private func slowPoll() {
         if let v = SystemVolume.read() { if let o = volume, abs(o - v) > 0.004 { volumeEvent = v }; volume = v }
-        // One window-list walk yields both the menu flag and the perch ledges.
-        let s = WindowPerchScanner.scan()
-        menuOpen = s.menuOpen
-        if model.windowPerching {
-            ledges = s.ledges
-        } else if !ledges.isEmpty {
-            ledges = []
+        // Scan windows off the main thread so CGWindowListCopyWindowInfo never stalls CADisplayLink.
+        let wantLedges = model.windowPerching
+        if !wantLedges && !ledges.isEmpty { ledges = [] }
+        if !scanInFlight {
+            scanInFlight = true
+            let primaryHeight = NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame.height ?? NSScreen.main?.frame.height ?? 900
+            scanQueue.async { [weak self] in
+                let result = WindowPerchScanner.scan(primaryHeight: primaryHeight, includeLedges: wantLedges)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.menuOpen = result.menuOpen
+                    self.ledges = self.model.windowPerching ? result.ledges : []
+                    self.scanInFlight = false
+                }
+            }
         }
         if model.showDot, let c = NSCursor.currentSystem {
             let sig = Self.signature(c)
@@ -235,7 +216,7 @@ final class Overlay: NSObject {
     @objc private func frame(_ l: CADisplayLink) {
         let now = l.timestamp, dt = before == 0 ? 1 / 60.0 : min(0.05, now - before); before = now
         tick += 1; slow += dt
-        if slow > 0.25 { slow = 0; if script == nil { slowPoll() } }
+        if slow > 0.35 { slow = 0; if script == nil { slowPoll() } }
         var m: MouseSample
         if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample() }
 
@@ -267,13 +248,14 @@ final class Overlay: NSObject {
         dotWin.setFrameOrigin(CGPoint(x: m.p.x - 48, y: m.p.y - 48))
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
 
-        // Adaptive power-saving frame rate: 15fps when sleeping, 30fps when quiet, 60-120fps when active.
-        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
-        // A fast-moving cursor needs the extra frames, otherwise the cat visibly lags
-        // behind a quick flick of the mouse.
-        let fast = max(abs(pointerVX), abs(pointerVY)) > 900
-        let want: Float = (follower.anim.act == .sleep && follower.idle > 45) ? 15 : (quiet ? 30 : (fast ? 120 : 60))
-        if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
+        // Keep active rendering locked at native refresh (60fps on 60Hz, 120fps on ProMotion) without
+        // mid-motion frame-rate switching; only step down after sustained stillness or deep sleep.
+        let quiet = follower.idle > 3.0 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
+        let want: Float = (follower.anim.act == .sleep && follower.idle > 45) ? 15 : (quiet ? 30 : 120)
+        if l.preferredFrameRateRange.preferred != want {
+            let minF: Float = want == 120 ? 60 : want
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: minF, maximum: want, preferred: want)
+        }
     }
 
     var windowNumber: Int { win.windowNumber }

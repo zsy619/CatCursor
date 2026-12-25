@@ -317,10 +317,27 @@ final class Renderer {
     let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipe: MTLRenderPipelineState
-    /// One reused buffer for the primitive data. Allocating a new MTLBuffer every frame
-    /// was the single largest per-frame heap churn in the render loop.
-    private var primBuf: MTLBuffer?
-    private var primBufCapacity = 0
+    /// Pool of reusable primitive buffers returned only after the GPU finishes each command buffer.
+    /// Prevents overwriting in-flight GPU memory when multiple CatViews or offscreen stills render concurrently.
+    private let poolLock = NSLock()
+    private var primPool: [MTLBuffer] = []
+
+    private func checkoutPrimBuffer(length needed: Int) -> MTLBuffer {
+        poolLock.lock()
+        if let i = primPool.firstIndex(where: { $0.length >= needed }) {
+            let b = primPool.remove(at: i)
+            poolLock.unlock()
+            return b
+        }
+        poolLock.unlock()
+        return device.makeBuffer(length: max(needed, 8192), options: .storageModeShared)!
+    }
+
+    private func returnPrimBuffer(_ b: MTLBuffer) {
+        poolLock.lock()
+        if primPool.count < 16 { primPool.append(b) }
+        poolLock.unlock()
+    }
 
     private init() {
         guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue() else { fatalError("Metal is not available on this Mac") }
@@ -362,19 +379,12 @@ final class Renderer {
         e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
         let stride = MemoryLayout<Prim>.stride
         let needed = stride * prims.count
-        let buf: MTLBuffer
-        if let b = primBuf, b.length >= needed {
-            buf = b
-        } else if let b = device.makeBuffer(length: max(needed, 4096), options: .storageModeShared) {
-            primBuf = b; primBufCapacity = b.length; buf = b
-        } else {
-            let b = device.makeBuffer(bytes: prims, length: needed, options: .storageModeShared)!
-            buf = b
-        }
+        let buf = checkoutPrimBuffer(length: needed)
         buf.contents().copyMemory(from: prims, byteCount: needed)
         e.setFragmentBuffer(buf, offset: 0, index: 1)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
         e.endEncoding()
+        cb.addCompletedHandler { [weak self] _ in self?.returnPrimBuffer(buf) }
         return cb
     }
 

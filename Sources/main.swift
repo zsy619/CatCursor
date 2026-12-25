@@ -6,6 +6,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     let model = Model()
     var overlay: Overlay!, item: NSStatusItem!, window: NSWindow?
     private var hotKey: EventHotKeyRef?, iconWork: DispatchWorkItem?
+    private let iconQueue = DispatchQueue(label: "local.catcursor.icons", qos: .utility)
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let me = Bundle.main.bundleIdentifier ?? ""
@@ -34,12 +35,24 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         let w = DispatchWorkItem { [weak self] in
             guard let self else { return }
             let s = self.model.current
-            if let i = Still.head(s, px: 66) {
-                let g = NSImage(cgImage: i, size: NSSize(width: 22, height: 22))
-                g.accessibilityDescription = "CatCursor"
-                self.item.button?.image = g
+            let apply: (CGImage?, CGImage?) -> Void = { [weak self] headImg, appImg in
+                guard let self else { return }
+                if let i = headImg {
+                    let g = NSImage(cgImage: i, size: NSSize(width: 22, height: 22))
+                    g.accessibilityDescription = "CatCursor"
+                    self.item.button?.image = g
+                }
+                if let i = appImg { NSApp.applicationIconImage = NSImage(cgImage: i, size: NSSize(width: 256, height: 256)) }
             }
-            if let i = Still.appIcon(s, px: 512) { NSApp.applicationIconImage = NSImage(cgImage: i, size: NSSize(width: 256, height: 256)) }
+            if s.animal == .picture {
+                apply(Still.head(s, px: 66), Still.appIcon(s, px: 512))
+            } else {
+                self.iconQueue.async {
+                    let h = Still.head(s, px: 66)
+                    let a = Still.appIcon(s, px: 512)
+                    DispatchQueue.main.async { apply(h, a) }
+                }
+            }
         }
         iconWork = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: w)
     }
