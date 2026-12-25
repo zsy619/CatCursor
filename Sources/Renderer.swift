@@ -194,8 +194,17 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             if (part == 2 && hh > 0 && f > .3 && uu < .35) m = 0;
             // The hackles around the neck and the base of the tail are a deeper colour.
             if (part == 1 || part == 9) m = max(m, .55);
+        } else if (pat == 11) {                                                // giraffe patches
+            // Irregular warm-brown blotches, larger on the torso, smaller on the legs.
+            float2 g = part == 2 ? float2(l * 1.9, uu * 2.4) + 11 : float2(T * 3.2 + part * 2.7, dorsal * 2.2 + 8);
+            float2 c = floor(g), o = fract(g) - .5;
+            float r = hash(c);
+            float patch = smoothstep(.52, .30, length(o * float2(1.0, 1.25)) + (r - .5) * .22);
+            m = patch * .85;
+            if (part == 7) m = 0;                                  // no patches on the shadow
+            if (part == 2 && hh > 0 && f > .3 && uu < .3) m = 0;   // keep the face clean
         }
-        if (pat < 6 || pat == 9 || pat == 10) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        if (pat < 6 || pat == 9 || pat == 10 || pat == 11) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
         else if (pat == 8) col = mix(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
         if (part == 17) {                                           // fins & flippers
             if (u.p3.z == 15 || u.p3.z == 19 || u.p3.z == 20 || u.p3.z == 21) {
@@ -282,6 +291,19 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         col = mix(baseShell, u.fur2.rgb, rimGold * .55) * shadeK;
     } else if (part == 23) {                                                                           // capybara orange's tiny green leaf
         col = float3(.24, .68, .28) * mix(.85, 1.12, clamp(nrm.y * .5 + .6, 0.0, 1.0));
+    } else if (part == 24) {                                                                           // crab claws
+        float shadeK = mix(.84, 1.08, clamp(nrm.y * .5 + .6, 0.0, 1.0));
+        col = u.acc.rgb * shadeK;
+        if (part == 24 && T > .6) col = mix(col, u.fur2.rgb, .30 * smoothstep(.6, 1.0, T));
+    } else if (part == 25) {                                                                           // pig snout disc
+        float shadeK = mix(.86, 1.08, clamp(nrm.y * .5 + .6, 0.0, 1.0));
+        col = u.inner.rgb * shadeK;
+        // Two dark nostril dots near the tip of the snout.
+        float2 g = float2(l * 2.0, (uu + .18) * 1.6);
+        float nostril = 1.0 - smoothstep(.10, .20, length(g - float2(.34, 0.0)));
+        col = mix(col, u.fur.rgb * .55, nostril * smoothstep(.35, .75, f));
+    } else if (part == 26) {                                                                           // giraffe hooves
+        col = u.acc.rgb * mix(.80, 1.02, clamp(nrm.y * .5 + .6, 0.0, 1.0));
     }
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * mix(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
 

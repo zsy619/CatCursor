@@ -4,10 +4,17 @@
 
 ## 核心特性
 
-1. **22 个内置角色 + 无限 DIY 捏脸**
-   - 内置午夜黑猫（Midnight）、橘子虎斑（Marmalade）、燕尾绅士（Tuxedo）、三花团子（Calico）、暹罗奶茶（Siamese）、烟灰胖喵（Smoke）、绒尾赤狐（Fox）、垂耳雪兔（Bunny）、蜂蜜棕熊（Bear）、奶斑小狗（Puppy）、圣诞黑喵（Santa Paws）、萌蛙表情（Emoji）、大熊猫（Panda）、小熊猫（Red Panda）、霸王龙（T-Rex）、三角龙（Triceratops）、剑龙（Stegosaurus）、糖果粉恐龙（Pink Dino）、金鱼（Goldfish）、蓝吊鱼（Blue Tang）、公鸡（Rooster）与鹅（Goose）。
+1. **36 个内置角色 + 无限 DIY 捏脸**
+   - 内置午夜黑猫（Midnight）、橘子虎斑（Marmalade）、燕尾绅士（Tuxedo）、三花团子（Calico）、暹罗奶茶（Siamese）、烟灰胖喵（Smoke）、绒尾赤狐（Fox）、垂耳雪兔（Bunny）、蜂蜜棕熊（Bear）、奶斑小狗（Puppy）、圣诞黑喵（Santa Paws）、萌蛙表情（Emoji）、大熊猫（Panda）、小熊猫（Red Panda）、霸王龙（T-Rex）、三角龙（Triceratops）、剑龙（Stegosaurus）、糖果粉恐龙（Pink Dino）、金鱼（Goldfish）、蓝吊鱼（Blue Tang）、公鸡（Rooster）、鹅（Goose）、大白鲨（Great White Shark）、小海豹（Harbor Seal）、水豚卡皮巴拉（Capybara）、柯基犬（Corgi）、帝企鹅（Emperor Penguin）、小海豚（Bottlenose Dolphin）、小海龟（Sea Turtle）、猫头鹰（Owl）、花蟹（Flower Crab）、绿皮蛙（Tree Frog）、小松鼠（Squirrel）、小粉猪（Pink Pig）、小刺猬（Hedgehog）与长颈鹿（Giraffe）。
    - **游鱼 · Fish** 拥有专属的身体结构：水平纺锤形鱼身、背鳍帆、胸鳍与腹鳍、以及随游动起伏的扇形尾鳍；动作改为「游泳波」而非四足行走，并配有专属的「BLUB!」气泡音效。
    - **家禽 · Poultry** 同样拥有独立身体结构：公鸡带锯齿鸡冠、肉垂、尖锐弯钩喙与两片高翘镰刀尾羽；鹅则为修长的 S 形长颈与短钝喙。两者的动作改为「踱步摇摆」，并配有专属的「COCK-A-DOODLE!」鸡鸣与「HONK!」鹅叫音效。
+   - **新伙伴 · New Friends** 六个物种各有专属身体结构与动作逻辑：
+     - **花蟹**：扁宽蟹壳、八条向两侧扇形张开的关节腿、两只三段式大螯与两根眼柄；侧向横移的「波浪侧行」步态。
+     - **绿皮蛙**：宽扁楔形头部、鼓起的顶眼与宽嘴线；巨大的折叠后腿，以「蹲踞—弹射—滑翔」的跳跃步态前进，舌头会弹出。
+     - **小松鼠**：直立蹲坐的躯干、胸前抱爪、竖起的圆耳；一条从基部到尖端都保持粗壮的巨大蓬尾，在背后拱成半圆。
+     - **小粉猪**：圆钝的猪鼻盘（含两个鼻孔）、垂下的三角耳与三节卷曲的螺旋尾。
+     - **小刺猬**：尖细的吻部、低伏的身形与覆满背部的尖刺（复用恐龙背刺机制，但更密更矮）。
+     - **长颈鹿**：四节极长的 S 形颈链、超长细腿与蹄、头顶的骨角，以及专属的「长颈鹿斑纹」花纹。
    - 支持中英双语界面、毛色/花纹/耳型/尾型/眼型/配饰/体型滑块与自定义贴纸图片，修改即实时应用到桌面宠物。
 2. **20 种程序化弹簧动作状态**
    - 覆盖待机（Idle）、散步（Walk）、奔跑（Run）、坐姿（Sit）、等待（Loading）、趴卧（Lie down）、睡觉（Sleep + 飘动 Zzz）、醒来（Wake up）、左爪/右爪/双爪（Left/Right/Both paws）、旋转摔倒（Spin & fall + 星星）、呼噜转圈（Purr & turn + 爱心）、伸懒腰（Stretch）、叫声气泡（Voice）、翻滚（Roll）、滚轮拉长（Scroll stretch）、刨地嗅探（Dig/sniff + 尘土）、轻摇（Shake gently）与剧烈摇晕（Shake hard + 晕眩水洼与蚊香眼）。
@@ -20,7 +27,7 @@
    - **骨骼与机制（Mechanism）**：居中 Metal 预览台、20 动作选择器、3×3 朝向方向盘、24 帧进度条、单帧步进与 0.25x/0.5x/1x 倍速播放。
    - **帧动画表（Sprite Sheet）**：实时 24 帧（6×4）网格预览，点击任意帧跳转单帧检查，支持通过 `NSSavePanel` 一键导出透明 PNG 精灵图。
 5. **物理毛线球、真实音效与省电帧率**
-   - 支持抛甩/回弹毛线球；内置 11 个真实 WAV 互动音效并支持音量/静音调节；静止或打盹时自动降至 30fps / 15fps 节省 CPU。
+   - 支持抛甩/回弹毛线球；内置 17 个真实 WAV 互动音效并支持音量/静音调节；静止或打盹时自动降至 30fps / 15fps 节省 CPU。
 
 ## 目录结构
 
@@ -28,11 +35,11 @@
 CatCursor/
 ├── build.sh                  # 一键原生编译、图标生成、音频打包与 ad-hoc 签名脚本
 ├── README.md                 # 项目说明文档
-├── Sounds/                   # 11 个真实 WAV 互动音效
+├── Sounds/                   # 17 个真实 WAV 互动音效
 └── Sources/
     ├── main.swift            # 菜单栏、全局快捷键 (⌃⌥⌘C) 与应用生命周期
     ├── Model.swift           # 持久化配置与自定义样式存储
-    ├── Style.swift           # 22 个内置角色与 DIY 样式数据模型
+    ├── Style.swift           # 36 个内置角色与 DIY 样式数据模型
     ├── Pose.swift            # 20+ 种动作状态、弹簧骨骼动力学与鱼类/禽类专属姿态
     ├── Rig.swift             # 3D 投影骨骼与图元构建
     ├── Renderer.swift        # Metal 渲染管线与自定义着色器

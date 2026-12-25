@@ -16,6 +16,10 @@ enum Still {
         a.birdIsGoose = s.animal == .goose
         a.birdIsPenguin = s.animal == .penguin
         a.birdIsOwl = s.animal == .owl
+        a.isCrab = s.animal.isCrab
+        a.isFrog = s.animal.isFrog
+        a.isSquirrel = s.animal.isSquirrel
+        a.isGiraffe = s.animal.isGiraffe
         if act == .walk { a.gait = 1.6 } else if act == .run { a.gait = 2.6 }
         a.play(act); a.seek(t)
         c.scaleBy(x: scale, y: scale); c.translateBy(x: -crop.minX, y: -crop.minY)
@@ -99,6 +103,12 @@ enum Still {
             if let i = image(s, act: .sit, heading: -1.85, scale: 824 * S / side * 1, crop: CGRect(x: 120 - side / 2, y: 58 + 22, width: side, height: side), shadow: 0, tweak: { $0.headRoll = 0.1; $0.headPitch = 0.3; $0.tailSide = 0; $0.tailUp = 0; $0.eyeOpen = 1; $0.earBack = 0 }) { c.draw(i, in: r) }
         }
         return c.makeImage()
+    }
+
+    /// Debug picture of one built-in character, large and centred (--char id out.png).
+    static func char(_ id: String, _ path: String) {
+        guard let s = Style.builtins.first(where: { $0.id == id }) else { print("no such character: \(id)"); return }
+        if let i = image(s, act: .idle, t: 0.3, heading: -2.3, scale: 2, crop: CGRect(x: 20, y: 4, width: 200, height: 212)) { png(i, path) }
     }
 
     /// Debug contact sheet of every built-in character, four views each (--chars out.png).

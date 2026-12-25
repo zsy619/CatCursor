@@ -26,7 +26,7 @@ struct Uniforms {
     var bbox = SIMD4<Float>()       // union screen bounds x0,y0,x1,y1
     var viewport = SIMD4<Float>()    // visible area in canvas units (w, h, 0, 0)
 }
-enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, spike, plate, frill, horn, fin, comb, beak, wattle, plume, shell, leaf }
+enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, spike, plate, frill, horn, fin, comb, beak, wattle, plume, shell, leaf, claw, snout, hoof }
 
 struct RigFrame {
     var prims: [Prim] = []
@@ -116,6 +116,19 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             add(c + V3(0, 0, 2), cr * 0.78, simd_mix(c, pose.head, V3(repeating: 0.6)) + V3(1, 0, 0), 10.5 * hs, .neck, k: 7, up: dorsal, t0: 0, t1: 0.6)
             add(simd_mix(c, pose.head, V3(repeating: 0.6)) + V3(1, 0, 0), 10.5 * hs, pose.head + V3(-1, 0, -7) * hs, 8.5 * hs, .neck, k: 6, up: dorsal, t0: 0.6, t1: 1)
         }
+    } else if s.animal.isGiraffe {
+        // A giraffe's neck is a long, slightly S-curved chain of four tapering links.
+        let c = pose.chest, h = pose.head
+        let pts: [(V3, Float)] = [
+            (c + V3(2, 0, 3), 8.0 * hs),
+            (simd_mix(c, h, V3(repeating: 0.30)) + V3(-3.0, 0, 0), 6.6 * hs),
+            (simd_mix(c, h, V3(repeating: 0.60)) + V3(-2.5, 0, 0), 5.6 * hs),
+            (simd_mix(c, h, V3(repeating: 0.86)) + V3(1.0, 0, 0), 5.0 * hs),
+            (h + V3(-1, 0, -4) * hs, 4.6 * hs),
+        ]
+        for i in 1..<pts.count {
+            add(pts[i - 1].0, pts[i - 1].1, pts[i].0, pts[i].1, .neck, k: 5, up: dorsal, t0: Float(i - 1) / 4, t1: Float(i) / 4)
+        }
     } else {
         add(pose.chest, cr * 0.92, neckEnd, 13 * hs, .neck, k: 9, up: dorsal)
     }
@@ -131,6 +144,23 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(H(-2, 0, 2.5), 16.2 * hs, H(5.5, 0, 0.5), 13.0 * hs, .head, k: 7, up: U)
     } else if s.animal == .turtle {
         add(H(-1, 0, 1.5), 12.8 * hs, H(3, 0, -1.5), 11.4 * hs, .head, k: 6, up: U)
+    } else if s.animal == .giraffe {
+        // A giraffe's head is small and narrow, carried at the top of a very long neck.
+        add(H(-1.5, 0, 1), 12.5 * hs, H(3, 0, -2), 11 * hs, .head, k: 5, up: U)
+    } else if s.animal == .crab {
+        // A crab's carapace is a broad, flat shield; the head merges into it.
+        add(H(-3, 0, 1), 12.5 * hs, H(2, 0, -1), 11.5 * hs, .head, k: 5, up: U)
+    } else if s.animal == .frog {
+        // A frog has a wide, flat, wedge-shaped head with bulging eyes on top.
+        add(H(-3, 0, 0.5), 14 * hs, H(4, 0, -2.5), 11.5 * hs, .head, k: 6, up: U)
+    } else if s.animal == .squirrel {
+        add(H(-1.5, 0, 1.5), 13.5 * hs, H(3, 0, -2), 12.2 * hs, .head, k: 6, up: U)
+    } else if s.animal == .pig {
+        // A pig's head is a rounded wedge with a big flat snout disc at the front.
+        add(H(-1.5, 0, 1.5), 14.5 * hs, H(3.5, 0, -2.5), 12.5 * hs, .head, k: 6, up: U)
+    } else if s.animal == .hedgehog {
+        // A hedgehog's face tapers to a fine pointy snout.
+        add(H(-1.5, 0, 1.5), 13 * hs, H(3, 0, -2.5), 11.5 * hs, .head, k: 6, up: U)
     } else if s.animal == .shark {
         add(H(-2, 0, 1.5), 16.5 * hs, H(4, 0, -2.5), 13.5 * hs, .head, k: 7, up: U)
     } else if s.animal == .seal {
@@ -151,6 +181,42 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     if s.animal.isFish {
         // A fish has a blunt snout instead of a furry muzzle, and gill slits behind it.
         add(H(6, 0, -4), 11 * hs, H(15, 0, -6), 7 * hs, .muzzle, k: 3.5, up: U)
+    }
+    if s.animal == .giraffe {
+        // A long, tapering muzzle with a dark nose bridge.
+        add(H(7, 0, -3.5), 8.5 * hs, H(20, 0, -5.5), 5.0 * hs, .muzzle, k: 3.5, up: U)
+    }
+    if s.animal == .pig {
+        // The famous flat pink snout disc: a wide, short cylinder with two nostrils.
+        add(H(10, 0, -4.5), 9.5 * hs, H(18, 0, -5.5), 8.2 * hs, .snout, k: 2.5, up: U)
+        for side in [Float(1), -1] {
+            add(H(15.5, side * 2.4, -5.2), 1.5 * hs, H(15.5, side * 2.4, -5.2), 1.5 * hs, .snout, k: 1.0, up: U)
+        }
+    }
+    if s.animal == .crab {
+        // Two big pincers held in front of the face, each a two-segment claw.
+        for side in [Float(1), -1] {
+            let base = H(6, side * 8, -6)
+            let knuckle = base + V3(4, side * 3, 3)
+            add(base, 5.0 * hs, knuckle, 4.2 * hs, .claw, k: 2.5, up: U)
+            add(knuckle, 4.2 * hs, knuckle + V3(7, side * 2.5, 3.5), 2.4 * hs, .claw, k: 2.0, up: U)
+            add(knuckle + V3(7, side * 2.5, 3.5), 2.4 * hs, knuckle + V3(11, side * 2.0, 7.0), 0.9 * hs, .claw, k: 1.5, up: U)
+        }
+    }
+    if s.animal == .frog {
+        // A wide mouth line and two bulging eye bumps on top of the head.
+        add(H(9, 0, -3.0), 6.0 * hs, H(17, 0, -4.5), 4.6 * hs, .muzzle, k: 2.5, up: U)
+        for side in [Float(1), -1] {
+            add(H(-1, side * 8.5, 8.5), 5.4 * hs, H(-1, side * 9.5, 9.0), 5.2 * hs, .acc, k: 1.5, up: U)
+        }
+    }
+    if s.animal == .squirrel {
+        // A short, blunt muzzle.
+        add(H(7.5, 0, -4.5), 7.0 * hs, H(14.5, 0, -5.5), 5.0 * hs, .muzzle, k: 3.0, up: U)
+    }
+    if s.animal == .hedgehog {
+        // A fine pointed snout.
+        add(H(8, 0, -4.0), 5.2 * hs, H(18, 0, -5.0), 1.6 * hs, .muzzle, k: 2.0, up: U)
     }
     if s.animal == .shark {
         // Sleek pointed shark snout extending forward from the head.
@@ -176,6 +242,13 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     if s.animal == .dolphin {
         // Slender smiling bottlenose dolphin rostrum jutting cleanly below the melon forehead.
         add(H(9.5, 0, -4.8), 5.5 * hs, H(29.0, 0, -6.2), 2.3 * hs, .muzzle, k: 2.2, up: U)
+    }
+    if s.animal == .giraffe {
+        // Two ossicones: the little knobbed horns on top of a giraffe's skull.
+        for side in [Float(1), -1] {
+            add(H(-1, side * 4.5, 12), 2.6 * hs, H(-2, side * 5.5, 21), 1.6 * hs, .horn, k: 1.0, up: F)
+            add(H(-2, side * 5.5, 21), 2.4 * hs, H(-2.5, side * 5.5, 23.5), 2.2 * hs, .horn, k: 1.2, up: F)
+        }
     }
     if s.animal == .penguin {
         // Neat pointed orange penguin beak.
@@ -243,6 +316,24 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             let tip = H(-4.5 - 10 * back, side * (16.5 + 5 * back), 9 + tall)
             add(H(-2, side * 9.5, 7), 11.5, mid, 7.6, .ear, k: 5, up: F, t0: 0, t1: 0.5, side: side)
             add(mid, 7.6, tip, 1.8 + pose.tuck * 2.5, .ear, k: 4, up: F, t0: 0.5, t1: 1, side: side)
+        case .crab:
+            // A crab has stalked eyes instead of ears; the eye stalks are drawn as thin legs.
+            break
+        case .frog:
+            // Frogs have no ears at all: their tympanum sits flush on the head.
+            break
+        case .squirrel:
+            // Tall, rounded squirrel ears with a slight tuft.
+            add(H(-2, side * 9.5, 10), 6.5 * e, H(-3 - 3 * back, side * 11.5, 19), 5.4 * e, .ear, k: 2, up: F, side: side)
+        case .pig:
+            // Floppy triangular pig ears.
+            add(H(-2, side * 11, 10), 6.2 * e, H(-4 - 5 * back, side * 15.5, 12.5), 4.0 * e, .ear, k: 2, up: F, side: side)
+        case .hedgehog:
+            // Tiny round hedgehog ears, mostly hidden by the spines.
+            add(H(-2, side * 10, 9), 4.0 * e, H(-3 - 2 * back, side * 11.5, 12), 3.4 * e, .ear, k: 2, up: F, side: side)
+        case .giraffe:
+            // Small, leaf-shaped giraffe ears set high on the skull.
+            add(H(-3, side * 8.5, 9), 4.6 * e, H(-5 - 3 * back, side * 10.5, 14), 3.6 * e, .ear, k: 2, up: F, side: side)
         case .shark, .seal, .dolphin, .turtle, .rooster, .goose, .penguin, .owl:
             break                                   // marine animals and birds have no external ears
         default:
@@ -264,7 +355,78 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(paw, 6.2, foot, 6, .paw, k: 2)
         if out.wantBones { out.bones.append([flat(root), flat(knee), flat(paw), flat(foot)]) }
     }
-    if s.animal.isBird {
+    if s.animal.isCrab {
+        // Eight jointed legs fan out sideways from the carapace, plus two eyestalks.
+        for i in 0..<4 {
+            let side: Float = i < 2 ? 1 : -1
+            let k = Float(i % 2)
+            let root = pose.hip + V3(4 - k * 5, side * (hr * 0.62), 0 + k * 3)
+            let knee = root + V3(-4 - k * 3, side * (11 + k * 4), -3)
+            let foot = root + V3(-9 - k * 4, side * (22 + k * 6), 1)
+            add(root, 3.6, knee, 2.4, .foreleg, k: 2, t1: 0.5)
+            add(knee, 2.4, foot, 1.3, .forelow, k: 1.5, t0: 0.5)
+            if out.wantBones { out.bones.append([flat(root), flat(knee), flat(foot)]) }
+        }
+        // Two long eyestalks rising from the front of the carapace.
+        for side in [Float(1), -1] {
+            let base = pose.chest + V3(8, side * 4.5, 3)
+            add(base, 1.8, base + V3(3, side * 2.0, 8), 2.4, .claw, k: 1.5, up: U)
+        }
+    } else if s.animal.isFrog {
+        // A frog's hind legs are enormous folded haunches; the front pair is small.
+        for (side, paw) in [(Float(1), pose.fl), (Float(-1), pose.fr)] {
+            let root = pose.chest + V3(2, side * 5, -4)
+            let knee = V3(root.x - 6, root.y + side * 5, 6)
+            add(root, 4.4, knee, 3.4, .foreleg, k: 3, t1: 0.5)
+            add(knee, 3.4, paw, 2.8, .forelow, k: 2, t0: 0.5)
+            add(paw, 3.4, paw + V3(5, 0, -1), 3.0, .paw, k: 1.5)
+        }
+        for (side, paw) in [(Float(1), pose.hl), (Float(-1), pose.hr)] {
+            // A frog's thigh bulges far out sideways, which is its most recognisable shape.
+            let root = pose.hip + V3(3, side * 6, -2)
+            let thigh = V3(root.x - 1, root.y + side * 15, 15)
+            let knee = V3(root.x - 7, root.y + side * 13, 8)
+            let shin = V3(paw.x - 3, paw.y + side * 3, 5)
+            add(root, 9.5, thigh, 8.0, .hindleg, k: 4, t1: 0.4)
+            add(thigh, 8.0, knee, 5.4, .hindleg, k: 3, t0: 0.4, t1: 0.75)
+            add(knee, 5.4, shin, 3.6, .hindlow, k: 2.5, t0: 0.75)
+            add(shin, 4.0, paw + V3(8, 0, -1), 3.0, .paw, k: 1.5)
+            if out.wantBones { out.bones.append([flat(root), flat(thigh), flat(knee), flat(shin), flat(paw)]) }
+        }
+    } else if s.animal.isSquirrel {
+        // A squirrel sits up on its haunches; the front paws are held close to the chest.
+        for (side, paw) in [(Float(1), pose.fl), (Float(-1), pose.fr)] {
+            let root = pose.chest + V3(1, side * 5.5, -3)
+            let elbow = V3(root.x + 4, root.y + side * 3.5, -8)
+            add(root, 3.6, elbow, 3.0, .foreleg, k: 2.5, t1: 0.5)
+            add(elbow, 3.0, paw, 2.6, .forelow, k: 2, t0: 0.5)
+            add(paw, 3.0, paw + V3(4, 0, -1), 2.6, .paw, k: 1.5)
+        }
+        for (side, paw) in [(Float(1), pose.hl), (Float(-1), pose.hr)] {
+            let root = pose.hip + V3(0, side * 6, -3)
+            let knee = V3(root.x - 4, root.y + side * 4.5, 9)
+            add(root, 7.2, knee, 5.4, .hindleg, k: 3.5, t1: 0.5)
+            add(knee, 5.4, paw, 3.6, .hindlow, k: 2.5, t0: 0.5)
+            add(paw, 4.4, paw + V3(6, 0, -1), 3.4, .paw, k: 1.5)
+            if out.wantBones { out.bones.append([flat(root), flat(knee), flat(paw)]) }
+        }
+    } else if s.animal.isGiraffe {
+        // A giraffe has four very long, very thin legs ending in small hooves.
+        for (side, paw) in [(Float(1), pose.fl), (Float(-1), pose.fr)] {
+            let root = pose.chest + V3(0, side * 6, -3)
+            let knee = V3(root.x + 2, root.y + side * 2, -2)
+            add(root, 3.4, knee, 2.4, .foreleg, k: 2, t1: 0.5)
+            add(knee, 2.4, paw, 1.8, .forelow, k: 1.5, t0: 0.5)
+            add(paw, 2.4, paw + V3(3, 0, 0), 2.2, .hoof, k: 1.2)
+        }
+        for (side, paw) in [(Float(1), pose.hl), (Float(-1), pose.hr)] {
+            let root = pose.hip + V3(-1, side * 6, -3)
+            let knee = V3(root.x - 2, root.y + side * 2, -2)
+            add(root, 3.6, knee, 2.6, .hindleg, k: 2, t1: 0.5)
+            add(knee, 2.6, paw, 2.0, .hindlow, k: 1.5, t0: 0.5)
+            add(paw, 2.6, paw + V3(-3, 0, 0), 2.4, .hoof, k: 1.2)
+        }
+    } else if s.animal.isBird {
         // Two slender bird legs only, coloured like the beak (orange / yellow), with toes or a webbed foot.
         for (side, paw) in [(Float(1), pose.hl), (Float(-1), pose.hr)] {
             let root = pose.hip + V3(2, side * 5.5, -6)
@@ -298,6 +460,42 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(a, 6.5, a + V3(-9, 0, -13), 2.0, .fin, k: 3, up: V3(0, 1, 0))
     }
 
+    if s.animal == .giraffe {
+        // A long, tapering muzzle with a dark nose bridge.
+        add(H(7, 0, -3.5), 8.5 * hs, H(20, 0, -5.5), 5.0 * hs, .muzzle, k: 3.5, up: U)
+    }
+    if s.animal == .pig {
+        // The famous flat pink snout disc: a wide, short cylinder with two nostrils.
+        add(H(10, 0, -4.5), 9.5 * hs, H(18, 0, -5.5), 8.2 * hs, .snout, k: 2.5, up: U)
+        for side in [Float(1), -1] {
+            add(H(15.5, side * 2.4, -5.2), 1.5 * hs, H(15.5, side * 2.4, -5.2), 1.5 * hs, .snout, k: 1.0, up: U)
+        }
+    }
+    if s.animal == .crab {
+        // Two big pincers held in front of the face, each a two-segment claw.
+        for side in [Float(1), -1] {
+            let base = H(6, side * 8, -6)
+            let knuckle = base + V3(4, side * 3, 3)
+            add(base, 5.0 * hs, knuckle, 4.2 * hs, .claw, k: 2.5, up: U)
+            add(knuckle, 4.2 * hs, knuckle + V3(7, side * 2.5, 3.5), 2.4 * hs, .claw, k: 2.0, up: U)
+            add(knuckle + V3(7, side * 2.5, 3.5), 2.4 * hs, knuckle + V3(11, side * 2.0, 7.0), 0.9 * hs, .claw, k: 1.5, up: U)
+        }
+    }
+    if s.animal == .frog {
+        // A wide mouth line and two bulging eye bumps on top of the head.
+        add(H(9, 0, -3.0), 6.0 * hs, H(17, 0, -4.5), 4.6 * hs, .muzzle, k: 2.5, up: U)
+        for side in [Float(1), -1] {
+            add(H(-1, side * 8.5, 8.5), 5.4 * hs, H(-1, side * 9.5, 9.0), 5.2 * hs, .acc, k: 1.5, up: U)
+        }
+    }
+    if s.animal == .squirrel {
+        // A short, blunt muzzle.
+        add(H(7.5, 0, -4.5), 7.0 * hs, H(14.5, 0, -5.5), 5.0 * hs, .muzzle, k: 3.0, up: U)
+    }
+    if s.animal == .hedgehog {
+        // A fine pointed snout.
+        add(H(8, 0, -4.0), 5.2 * hs, H(18, 0, -5.0), 1.6 * hs, .muzzle, k: 2.0, up: U)
+    }
     if s.animal == .shark {
         // Wide swept-back triangular pectoral fins + small lower pelvic fins.
         let swing = sin(time * 3.8) * 2.4
@@ -371,7 +569,14 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     if s.animal.isBird {
         let flap = (pose.fl.z + pose.fr.z) * 0.45
         for side in [Float(1), -1] {
-            if s.animal == .penguin {
+            if s.animal == .giraffe {
+        // Two ossicones: the little knobbed horns on top of a giraffe's skull.
+        for side in [Float(1), -1] {
+            add(H(-1, side * 4.5, 12), 2.6 * hs, H(-2, side * 5.5, 21), 1.6 * hs, .horn, k: 1.0, up: F)
+            add(H(-2, side * 5.5, 21), 2.4 * hs, H(-2.5, side * 5.5, 23.5), 2.2 * hs, .horn, k: 1.2, up: F)
+        }
+    }
+    if s.animal == .penguin {
                 // Sleek black penguin flipper-wings hanging neatly at the sides
                 let shoulder = pose.chest + V3(0, side * (cr * 0.78), 2)
                 let mid = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + V3(1, side * (hr * 0.96 + flap * 0.7), 0 + flap)
@@ -465,6 +670,40 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             add(mid, 4.2, tip, 2.4, .fin, k: 1.8, up: V3(0, 0, 1))
         }
         tailBones.append(flat(ped)); tailBones.append(flat(ped + V3(-len, wag, -2)))
+    } else if s.animal.isCrab {
+        // A crab has no tail: the body ends in a tiny tucked abdomen nub.
+        let base = pose.hip + V3(-hr * 0.80, 0, -1)
+        add(base, 5.0 * s.chub, base + V3(-5, 0, -2), 3.2 * s.chub, .body, k: 3)
+        tailBones.append(flat(base + V3(-5, 0, -2)))
+    } else if s.animal == .pig {
+        // A tightly curled pig tail: a small spiral of three links.
+        let base = pose.hip + V3(-hr * 0.82, 0, 2)
+        var q = base
+        for i in 0..<3 {
+            let a = Float(i) * 1.9
+            let r = 3.4 - Float(i) * 0.7
+            let nq = base + V3(-2.5 - Float(i) * 1.4, sin(a) * r * 0.9, 4 + cos(a) * r)
+            add(q, 2.4 - Float(i) * 0.4, nq, 2.0 - Float(i) * 0.4, .tail, k: 1.2)
+            q = nq
+        }
+        tailBones.append(flat(q))
+    } else if s.animal.isCrab {
+        // A crab has no tail: the body ends in a tiny tucked abdomen nub.
+        let base = pose.hip + V3(-hr * 0.80, 0, -1)
+        add(base, 5.0 * s.chub, base + V3(-5, 0, -2), 3.2 * s.chub, .body, k: 3)
+        tailBones.append(flat(base + V3(-5, 0, -2)))
+    } else if s.animal == .pig {
+        // A tightly curled pig tail: a small spiral of three links.
+        let base = pose.hip + V3(-hr * 0.82, 0, 2)
+        var q = base
+        for i in 0..<3 {
+            let a = Float(i) * 1.9
+            let r = 3.4 - Float(i) * 0.7
+            let nq = base + V3(-2.5 - Float(i) * 1.4, sin(a) * r * 0.9, 4 + cos(a) * r)
+            add(q, 2.4 - Float(i) * 0.4, nq, 2.0 - Float(i) * 0.4, .tail, k: 1.2)
+            q = nq
+        }
+        tailBones.append(flat(q))
     } else if s.animal.isBird {
         let base = pose.hip + V3(-hr * 0.75, 0, 2)
         let sway = sin(time * 3.0) * 1.2
@@ -503,6 +742,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     } else {
         let dino = tailKind == .dino
         let n = 18, seg = 60 * s.tail * (dino ? 1.12 : 1) * (1 - pose.tuck * 0.55) / Float(n)
+        let squirrel = s.animal.isSquirrel
         if dino { el = min(el, 0.42) }                 // a heavy tail carried out behind, not curled up
         tailPts.append((tp, dino ? 12.5 * s.chub : 6, 0))
         for i in 0..<n {
@@ -513,6 +753,8 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             let t0 = Float(i) / Float(n), t1 = Float(i + 1) / Float(n)
             func rad(_ t: Float) -> Float {
                 if dino { return (12.5 - 10.6 * pow(t, 0.85)) * s.chub + (t == 0 ? 0.6 : 0) }
+                // A squirrel's tail is one huge plume: it stays thick from the base to the tip.
+                if squirrel { return (11.5 - 4.2 * t) * max(s.fluff, 2.2) * 0.62 + (t == 0 ? 0.8 : 0) }
                 let thin = 5.2 - 2.2 * t
                 let bushy = tailKind == .ringed ? max(s.fluff, 2.2) : s.fluff
                 return thin + (bushy - 1) * 4.2 * sin(.pi * min(1, 0.12 + t * 0.86)) + (t == 0 ? 0.8 : 0)

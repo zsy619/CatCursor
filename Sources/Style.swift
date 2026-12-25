@@ -3,6 +3,7 @@ import simd
 
 enum Animal: String, Codable, CaseIterable, Identifiable {
     case cat, fox, bunny, bear, dog, picture, panda, redpanda, trex, triceratops, stegosaurus, pinkdino, fish, rooster, goose, shark, seal, capybara, corgi, penguin, dolphin, turtle, owl
+    case crab, frog, squirrel, pig, hedgehog, giraffe
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -29,6 +30,12 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .dolphin: return "海豚 · Dolphin"
         case .turtle: return "海龟 · Sea Turtle"
         case .owl: return "猫头鹰 · Owl"
+        case .crab: return "螃蟹 · Crab"
+        case .frog: return "绿蛙 · Frog"
+        case .squirrel: return "松鼠 · Squirrel"
+        case .pig: return "小猪 · Pig"
+        case .hedgehog: return "刺猬 · Hedgehog"
+        case .giraffe: return "长颈鹿 · Giraffe"
         }
     }
     var isDino: Bool { self == .trex || self == .triceratops || self == .stegosaurus || self == .pinkdino }
@@ -44,11 +51,21 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
     var isSwimmer: Bool { self == .fish || self == .shark || self == .dolphin }
     /// Birds share a two-legged body plan with a beak and wings/flippers.
     var isBird: Bool { self == .rooster || self == .goose || self == .penguin || self == .owl }
+    /// A crab scuttles sideways on eight legs and holds two big claws in front.
+    var isCrab: Bool { self == .crab }
+    /// A frog squats low and hops instead of walking on four legs.
+    var isFrog: Bool { self == .frog }
+    /// A squirrel sits upright with a huge bushy tail arched over its back.
+    var isSquirrel: Bool { self == .squirrel }
+    /// A giraffe carries a very long neck, very long legs and a pair of ossicones.
+    var isGiraffe: Bool { self == .giraffe }
     /// Tail used when the style leaves the tail type on "follow species".
     var defaultTail: TailKind {
         switch self {
         case .bunny, .bear, .panda, .capybara, .corgi: return .puff
         case .redpanda: return .ringed
+        case .squirrel: return .ringed
+        case .hedgehog: return .puff
         case .trex, .triceratops, .stegosaurus, .pinkdino: return .dino
         default: return .classic
         }
@@ -59,6 +76,7 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .trex, .pinkdino: return .spikes
         case .stegosaurus: return .plates
         case .triceratops: return .frill
+        case .hedgehog: return .spikes
         default: return .none
         }
     }
@@ -87,16 +105,22 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .dolphin: return "CLICK!"
         case .turtle: return "BLOOP!"
         case .owl: return "HOOT!"
+        case .crab: return "CLICK!"
+        case .frog: return "RIBBIT!"
+        case .squirrel: return "CHIRP!"
+        case .pig: return "OINK!"
+        case .hedgehog: return "HISS!"
+        case .giraffe: return "MOO!"
         }
     }
 }
 
 enum Pattern: Int, Codable, CaseIterable, Identifiable {
-    case solid, tabby, tuxedo, patches, points, spots, panda, redpanda, belly, scales, feather
+    case solid, tabby, tuxedo, patches, points, spots, panda, redpanda, belly, scales, feather, giraffe
     var id: Int { rawValue }
     var label: String {
         ["纯色 · Solid", "虎斑 · Tabby", "燕尾 · Tuxedo", "三花斑块 · Patches", "重点色 · Points", "波点 · Spots",
-         "熊猫黑白 · Panda", "小熊猫面纹 · Red Panda", "恐龙肚皮 · Dino belly", "鱼鳞 · Scales", "羽毛 · Feathers"][rawValue]
+         "熊猫黑白 · Panda", "小熊猫面纹 · Red Panda", "恐龙肚皮 · Dino belly", "鱼鳞 · Scales", "羽毛 · Feathers", "长颈鹿斑纹 · Giraffe patches"][rawValue]
     }
 }
 
@@ -190,7 +214,13 @@ struct Style: Codable, Identifiable, Equatable {
         "penguin": "帝企鹅",
         "dolphin": "小海豚",
         "turtle": "小海龟",
-        "owl": "猫头鹰"
+        "owl": "猫头鹰",
+        "crab": "花蟹",
+        "treefrog": "绿皮蛙",
+        "squirrel": "小松鼠",
+        "pig": "小粉猪",
+        "hedgehog": "小刺猬",
+        "giraffe": "长颈鹿"
     ]
 
     var displayName: String {
@@ -233,6 +263,12 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "dolphin", name: "Bottlenose Dolphin", animal: .dolphin, pattern: .belly, fur: "5D9EC9", fur2: "F7F3F5", eye: "1A2633", pupil: "060A10", pupilSize: 0.84, eyeSize: 1.06, outline: "ECF5FC", inner: "4B8AB5", nose: false, accent: "8DC4E6", accessoryColor: "4A86B0", chub: 1.06, head: 1.02, ears: 1.05, tail: 1.22, fluff: 1.0, word: "CLICK!"),
         Style(id: "turtle", name: "Sea Turtle", animal: .turtle, pattern: .belly, fur: "5EA85C", fur2: "F2E8B6", eye: "1E2418", pupil: "080C06", pupilSize: 0.86, eyeSize: 1.14, outline: "F0F8EC", inner: "478A47", nose: false, accent: "2E7D4A", accessoryColor: "2E7D4A", chub: 1.18, head: 0.96, ears: 1.08, tail: 0.8, fluff: 1.0, word: "BLOOP!"),
         Style(id: "owl", name: "Owl", animal: .owl, pattern: .spots, fur: "8E6242", fur2: "F5E6CE", eye: "F4B928", pupil: "140C06", pupilSize: 0.72, eyeSize: 1.32, outline: "FAF2E6", inner: "F2B632", nose: false, accent: "6B462C", accessoryColor: "6B462C", chub: 1.24, head: 1.12, ears: 1.0, tail: 0.75, fluff: 1.4, word: "HOOT!"),
+        Style(id: "crab", name: "Flower Crab", animal: .crab, pattern: .solid, fur: "C25B3A", fur2: "F4E3C6", eye: "1A1210", pupil: "0A0605", pupilSize: 0.8, eyeSize: 1.1, outline: "FFF1E0", inner: "E8794A", nose: false, accent: "E8794A", accessoryColor: "E8794A", chub: 1.14, head: 0.9, ears: 1.0, tail: 0.5, fluff: 1.0, word: "CLICK!"),
+        Style(id: "treefrog", name: "Tree Frog", animal: .frog, pattern: .belly, fur: "6BB04E", fur2: "EFE8C8", eye: "E8B23A", pupil: "1A1408", pupilSize: 0.74, eyeSize: 1.2, outline: "EAF7D8", inner: "E8B23A", nose: false, accent: "E8B23A", accessoryColor: "E8B23A", chub: 1.22, head: 1.16, ears: 1.0, tail: 0.3, fluff: 1.0, word: "RIBBIT!"),
+        Style(id: "squirrel", name: "Squirrel", animal: .squirrel, pattern: .solid, fur: "B4723A", fur2: "F0DDC0", eye: "2A1A10", pupil: "120B06", pupilSize: 0.9, eyeSize: 1.04, outline: "FFF3E0", inner: "E8B49A", nose: true, accent: "F0DDC0", accessoryColor: "8A5426", chub: 1.02, head: 1.1, ears: 1.25, tail: 1.2, fluff: 2.6, word: "CHIRP!"),
+        Style(id: "pig", name: "Pink Pig", animal: .pig, pattern: .patches, fur: "F2A7B5", fur2: "F7DDE2", eye: "3A2028", pupil: "1A0E12", pupilSize: 0.84, eyeSize: 0.98, outline: "FFEFF2", inner: "F27C90", nose: true, accent: "F27C90", accessoryColor: "F27C90", chub: 1.26, head: 1.06, ears: 1.0, tail: 0.55, fluff: 1.0, word: "OINK!"),
+        Style(id: "hedgehog", name: "Hedgehog", animal: .hedgehog, pattern: .solid, fur: "9A7856", fur2: "E8DAC4", eye: "1A1210", pupil: "080605", pupilSize: 0.86, eyeSize: 1.06, outline: "FBF3E6", inner: "D8C4A8", nose: true, accent: "6B4A2E", accessoryColor: "6B4A2E", chub: 1.18, head: 0.96, ears: 0.7, tail: 0.4, fluff: 1.0, word: "HISS!"),
+        Style(id: "giraffe", name: "Giraffe", animal: .giraffe, pattern: .giraffe, fur: "F0C264", fur2: "8A5A22", eye: "2A1C10", pupil: "140C06", pupilSize: 0.78, eyeSize: 1.08, outline: "FFF6DE", inner: "C08A4A", nose: false, accent: "6B4A2E", accessoryColor: "6B4A2E", chub: 1.06, head: 0.96, ears: 0.95, tail: 0.8, fluff: 1.0, word: "MOO!"),
     ]
     var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
 
@@ -241,7 +277,7 @@ struct Style: Codable, Identifiable, Equatable {
         var s = Style()
         s.id = UUID().uuidString
         s.name = ["饼干 Biscuit", "像素 Pixel", "麻薯 Mochi", "面条 Noodle", "华夫 Waffles", "酸瓜 Pickle", "彗星 Comet", "橄榄 Olive", "豆腐 Tofu", "闪电 Ziggy"].randomElement()!
-        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .panda, .redpanda, .trex, .triceratops, .stegosaurus, .pinkdino, .fish, .rooster, .goose, .shark, .seal, .capybara, .corgi, .penguin, .dolphin, .turtle, .owl].randomElement()!
+        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .panda, .redpanda, .trex, .triceratops, .stegosaurus, .pinkdino, .fish, .rooster, .goose, .shark, .seal, .capybara, .corgi, .penguin, .dolphin, .turtle, .owl, .crab, .frog, .squirrel, .pig, .hedgehog, .giraffe].randomElement()!
         s.word = s.animal.word
         s.pattern = Pattern.allCases.randomElement()!
         let h = CGFloat.random(in: 0...1), dark = Bool.random()

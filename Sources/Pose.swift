@@ -185,6 +185,14 @@ final class Animator {
     var isBird = false
     var birdIsPenguin = false
     var birdIsOwl = false
+    /// Set when the current character is a crab: it scuttles sideways on eight legs.
+    var isCrab = false
+    /// Set when the current character is a frog: it squats and hops.
+    var isFrog = false
+    /// Set when the current character is a squirrel: it sits upright with a huge tail.
+    var isSquirrel = false
+    /// Set when the current character is a giraffe: it has a very long neck and legs.
+    var isGiraffe = false
     private var blinkAt: Float = 2, twitchAt: Float = 3
 
     var finished: Bool { act.duration.map { t >= $0 } ?? false }
@@ -264,6 +272,10 @@ final class Animator {
         if isFish || isShark || isDolphin { return fishTarget() }
         if isSeal { return sealTarget() }
         if isTurtle { return turtleTarget() }
+        if isCrab { return crabTarget() }
+        if isFrog { return frogTarget() }
+        if isSquirrel { return squirrelTarget() }
+        if isGiraffe { return giraffeTarget() }
         if isBird { return birdTarget() }
         var p = Pose()
         let breathe = sin(time * 2.4)
@@ -693,6 +705,346 @@ final class Animator {
         }
         let look = wrapAngle(-.pi / 2 - heading)
         if act == .idle || act == .sit || act == .walk || act == .run {
+            p.headYaw = max(-0.22, min(0.22, look))
+        }
+        return p
+    }
+
+    /// The crab body plan: a broad, flat carapace held sideways, with eight fanning legs.
+    /// It scuttles sideways rather than forwards, so the whole body yaws with the gait.
+    private func crabTarget() -> Pose {
+        var p = Pose()
+        p.hip = V3(-6, 0, 26)
+        p.chest = V3(8, 0, 29)
+        p.head = V3(20, 0, 32)
+        p.headPitch = 0.02
+        p.headRoll = 0
+        p.headYaw = 0
+        p.earBack = 0
+        p.fl = V3(12, 22, 3); p.fr = V3(12, -22, 3)
+        p.hl = V3(-8, 22, 3); p.hr = V3(-8, -22, 3)
+        p.tailBase = V3(-11, 0, 0)
+        p.tailUp = 0
+        p.tailCurl = 0
+        p.tailSide = 0
+        p.tailSideCurl = 0
+        p.tailWave = 0
+        p.hipR = 16.0
+        p.chestR = 16.5
+        p.squash = 0
+        p.lift = 0
+        p.eyeOpen = 1
+
+        let w: Float = phase * 2 * .pi
+        let breathe = sin(time * 2.4)
+        switch act {
+        case .walk, .drag:
+            // The legs scuttle in a sideways ripple, and the body rocks a little.
+            let ripple = sin(w * 2)
+            p.chest.z += abs(ripple) * 2.0
+            p.head.z += abs(ripple) * 2.4
+            p.chest.y += ripple * 2.6
+            p.head.y += ripple * 4.0
+            p.hip.y += ripple * 2.2
+            p.squash = ripple * 0.05
+        case .run:
+            let ripple = sin(w * 3)
+            p.lift = abs(ripple) * 2.5
+            p.chest.z += abs(ripple) * 3.0
+            p.head.z += abs(ripple) * 3.4
+            p.chest.y += ripple * 4.0
+            p.head.y += ripple * 6.0
+            p.squash = ripple * 0.07
+        case .sit:
+            p.hip = V3(-6, 0, 18); p.chest = V3(8, 0, 30); p.head = V3(20, 0, 34)
+            p.headPitch = -0.14
+        case .sleep, .lieDown:
+            p.hip = V3(-7, 0, 13); p.chest = V3(7, 0, 15); p.head = V3(19, 0, 16 + breathe * 0.5)
+            p.headPitch = 0.14
+            p.hipR = 15; p.chestR = 15
+        case .leftPaw, .rightPaw, .bothPaws:
+            // A crab snaps its claws shut.
+            let k = t < 0.08 ? t / 0.08 : max(0, 1 - (t - 0.08) / 0.32)
+            p.head.x += k * 4
+            p.head.z += k * 3
+            p.headPitch = -0.1 * k
+            p.squash = -0.06 * k
+        case .meow, .purr:
+            let k = smooth(t / 0.12) * (1 - smooth((t - 0.75) / 0.25))
+            p.mouth = k
+            p.head.z += 3 * k
+            p.headPitch = -0.12 * k
+        case .roll:
+            p.rollY = rollAngle
+            p.hip = V3(-6, 0, 20); p.chest = V3(6, 0, 22); p.head = V3(16, 0, 24)
+        case .stretch, .wake:
+            let k = sin(min(1, t) * .pi)
+            p.chest.z += 4 * k; p.head.z += 8 * k; p.headPitch = -0.2 * k
+        case .loading:
+            p.headRoll = sin(time * 2.6) * 0.16
+        default:
+            p.head.z += breathe * 0.7
+            p.chest.z += breathe * 0.4
+        }
+        let look = wrapAngle(-.pi / 2 - heading)
+        if act == .idle || act == .walk || act == .run {
+            p.headYaw = max(-0.2, min(0.2, look))
+        }
+        return p
+    }
+
+    /// The frog body plan: a squat, wide body with huge folded hind legs.
+    /// It moves by hopping, so the walk cycle is a series of crouch-and-leap arcs.
+    private func frogTarget() -> Pose {
+        var p = Pose()
+        p.hip = V3(-16, 0, 20)
+        p.chest = V3(8, 0, 24)
+        p.head = V3(26, 0, 32)
+        p.headPitch = 0.06
+        p.headRoll = 0
+        p.headYaw = 0
+        p.earBack = 0
+        p.fl = V3(12, 9, 3); p.fr = V3(12, -9, 3)
+        p.hl = V3(-12, 11, 3); p.hr = V3(-12, -11, 3)
+        p.tailBase = V3(-11, 0, 2)
+        p.tailUp = 0
+        p.tailCurl = 0
+        p.tailSide = 0
+        p.tailSideCurl = 0
+        p.tailWave = 0
+        p.hipR = 15.5
+        p.chestR = 16.0
+        p.squash = 0
+        p.lift = 0
+        p.eyeOpen = 1
+
+        let w: Float = phase * 2 * .pi
+        let breathe = sin(time * 2.6)
+        switch act {
+        case .walk, .drag:
+            // A frog hops: crouch, launch, glide, land.
+            let hop = max(0, sin(w))
+            p.lift = hop * 7.0
+            p.hip.z += hop * 3.0
+            p.chest.z += hop * 4.0
+            p.head.z += hop * 5.0
+            p.squash = -hop * 0.10
+            p.hl = V3(-12 + hop * 5, 11, 3 + hop * 5)
+            p.hr = V3(-12 + hop * 5, -11, 3 + hop * 5)
+        case .run:
+            // Faster, higher hops.
+            let hop = max(0, sin(w))
+            p.lift = hop * 11.0
+            p.hip.z += hop * 4.5
+            p.chest.z += hop * 6.0
+            p.head.z += hop * 7.0
+            p.squash = -hop * 0.14
+            p.hl = V3(-12 + hop * 8, 11, 3 + hop * 8)
+            p.hr = V3(-12 + hop * 8, -11, 3 + hop * 8)
+        case .sit:
+            p.hip = V3(-16, 0, 17); p.chest = V3(7, 0, 26); p.head = V3(22, 0, 36)
+            p.headPitch = -0.16
+        case .sleep, .lieDown:
+            // A frog rests flat on the ground, legs tucked.
+            p.hip = V3(-16, 0, 13); p.chest = V3(7, 0, 15); p.head = V3(22, 0, 17 + breathe * 0.4)
+            p.headPitch = 0.12
+            p.hipR = 14; p.chestR = 14.5
+            p.hl = V3(-8, 12, 2); p.hr = V3(-8, -12, 2)
+        case .leftPaw, .rightPaw, .bothPaws:
+            // A frog's long tongue lashes out at whatever was clicked.
+            let k = t < 0.09 ? t / 0.09 : max(0, 1 - (t - 0.09) / 0.3)
+            if act != .rightPaw { p.fl = V3(12 + k * 12, 9, 3 + k * 8) }
+            if act != .leftPaw { p.fr = V3(12 + k * 12, -9, 3 + k * 8) }
+            p.head.x += k * 3
+        case .meow, .purr:
+            let k = smooth(t / 0.12) * (1 - smooth((t - 0.75) / 0.25))
+            p.mouth = k
+            p.head.z += 4 * k
+            p.headPitch = -0.16 * k
+            p.chest.z += 2 * k
+        case .roll:
+            p.rollY = rollAngle
+            p.hip = V3(-14, 0, 18); p.chest = V3(6, 0, 20); p.head = V3(20, 0, 23)
+        case .stretch, .wake:
+            let k = sin(min(1, t) * .pi)
+            p.chest.z += 5 * k; p.head.z += 8 * k; p.headPitch = -0.24 * k
+        case .loading:
+            p.headRoll = sin(time * 2.6) * 0.16
+        default:
+            // Breathing: the whole body swells gently.
+            p.chest.z += breathe * 0.9
+            p.hip.z += breathe * 0.5
+            p.squash = breathe * 0.03
+        }
+        let look = wrapAngle(-.pi / 2 - heading)
+        if act == .idle || act == .walk || act == .run {
+            p.headYaw = max(-0.2, min(0.2, look))
+        }
+        return p
+    }
+
+    /// The squirrel body plan: an upright torso perched on the haunches, with the
+    /// front paws held at the chest and a huge bushy tail arched over the back.
+    private func squirrelTarget() -> Pose {
+        var p = Pose()
+        p.hip = V3(-9, 0, 24)
+        p.chest = V3(5, 0, 48)
+        p.head = V3(11, 0, 66)
+        p.headPitch = 0.06
+        p.headRoll = 0
+        p.headYaw = 0
+        p.earBack = 0
+        p.fl = V3(9, 6, 36); p.fr = V3(9, -6, 36)
+        p.hl = V3(-7, 8, 4); p.hr = V3(-7, -8, 4)
+        p.tailBase = V3(-13, 0, 24)
+        // The tail sweeps up and forward over the back, ending in a plume above the head.
+        p.tailUp = 1.38
+        p.tailCurl = 0.24
+        p.tailSide = 0
+        p.tailSideCurl = 0
+        p.tailWave = 0.22
+        p.hipR = 16.5
+        p.chestR = 15.0
+        p.squash = 0
+        p.lift = 0
+        p.eyeOpen = 1
+
+        let w: Float = phase * 2 * .pi
+        let breathe = sin(time * 2.4)
+        switch act {
+        case .walk, .drag:
+            // Squirrels scamper with a quick vertical bob.
+            let bob = abs(sin(w * 2))
+            p.chest.z += bob * 2.6
+            p.head.z += bob * 3.0
+            p.hip.z += bob * 1.4
+            p.head.x += sin(w * 2 + 0.5) * 1.2
+            p.squash = sin(w * 2) * 0.03
+        case .run:
+            let bob = abs(sin(w * 2))
+            p.lift = bob * 3.0
+            p.chest.z += bob * 3.4
+            p.head.z += bob * 4.0
+            p.squash = sin(w * 2) * 0.04
+        case .sit:
+            p.hip = V3(-9, 0, 22); p.chest = V3(5, 0, 44); p.head = V3(11, 0, 60)
+        case .sleep, .lieDown:
+            // A squirrel curls up, tail wrapped over its nose.
+            p.hip = V3(-8, 0, 14); p.chest = V3(4, 0, 20); p.head = V3(10, 0, 26 + breathe * 0.5)
+            p.headPitch = 0.16
+            p.hipR = 15; p.chestR = 14
+            p.tailUp = 1.5
+        case .leftPaw, .rightPaw, .bothPaws:
+            // A squirrel nibbles: the front paws come up to the mouth.
+            let k = t < 0.08 ? t / 0.08 : max(0, 1 - (t - 0.08) / 0.32)
+            p.fl = V3(14, 5, 48 + k * 6); p.fr = V3(14, -5, 48 + k * 6)
+            p.head.z += k * 2
+            p.headPitch = -0.12 * k
+        case .meow, .purr:
+            let k = smooth(t / 0.12) * (1 - smooth((t - 0.75) / 0.25))
+            p.mouth = k
+            p.head.z += 4 * k
+            p.headPitch = -0.16 * k
+        case .roll:
+            p.rollY = rollAngle
+            p.hip = V3(-8, 0, 20); p.chest = V3(4, 0, 22); p.head = V3(10, 0, 26)
+        case .stretch, .wake:
+            let k = sin(min(1, t) * .pi)
+            p.chest.z += 5 * k; p.head.z += 9 * k; p.headPitch = -0.2 * k
+            p.tailUp += 0.3 * k
+        case .loading:
+            p.headRoll = sin(time * 2.6) * 0.16
+        default:
+            p.chest.z += breathe * 0.8
+            p.head.z += breathe * 0.5
+            p.tailSide = sin(time * 1.3) * 0.2
+        }
+        let look = wrapAngle(-.pi / 2 - heading)
+        if act == .idle || act == .walk || act == .run {
+            p.headYaw = max(-0.24, min(0.24, look))
+        }
+        return p
+    }
+
+    /// The giraffe body plan: a tall body on very long legs, with a very long neck.
+    /// The head rides high above everything else, which is the whole point of a giraffe.
+    private func giraffeTarget() -> Pose {
+        var p = Pose()
+        p.hip = V3(-14, 0, 52)
+        p.chest = V3(10, 0, 58)
+        p.head = V3(24, 0, 122)
+        p.headPitch = 0.12
+        p.headRoll = 0
+        p.headYaw = 0
+        p.earBack = 0
+        p.fl = V3(12, 7, 5); p.fr = V3(12, -7, 5)
+        p.hl = V3(-16, 7.5, 5); p.hr = V3(-16, -7.5, 5)
+        p.tailBase = V3(-13, 0, 14)
+        p.tailUp = 0.55
+        p.tailCurl = 0.10
+        p.tailSide = 0
+        p.tailSideCurl = 0
+        p.tailWave = 0.30
+        p.hipR = 13.5
+        p.chestR = 13.0
+        p.squash = 0
+        p.lift = 0
+        p.eyeOpen = 1
+
+        let w: Float = phase * 2 * .pi
+        let breathe = sin(time * 2.0)
+        switch act {
+        case .walk, .drag:
+            // A giraffe's long legs stride in a slow, wide, rolling walk.
+            let a: Float = 9, bob = sin(w * 2) * 1.4
+            p.fl += foot(phase, a, 6); p.hr += foot(phase + 0.08, a, 5)
+            p.fr += foot(phase + 0.5, a, 6); p.hl += foot(phase + 0.58, a, 5)
+            p.hip.z += bob; p.chest.z -= bob * 0.6; p.head.z -= bob * 0.4
+            p.squash = sin(w * 2 + 0.5) * 0.02
+        case .run:
+            let s = sin(w), c = cos(w)
+            p.hip.z += c * 3.0; p.chest.z -= c * 2.0; p.head.z -= c * 1.5
+            p.lift = max(0, s) * 4.0
+            p.fl = V3(13 + s * 16, 7, 5 + max(0, c) * 8); p.fr = V3(13 + sin(w - 0.5) * 16, -7, 5 + max(0, cos(w - 0.5)) * 8)
+            p.hl = V3(-15 - s * 15, 7.5, 5 + max(0, -c) * 7); p.hr = V3(-15 - sin(w - 0.4) * 15, -7.5, 5 + max(0, -cos(w - 0.4)) * 7)
+            p.squash = s * 0.03
+        case .sit:
+            // A giraffe folds its long legs under its body.
+            p.hip = V3(-13, 0, 30); p.chest = V3(9, 0, 44); p.head = V3(24, 0, 92)
+            p.headPitch = 0.04
+            p.fl = V3(10, 6, 5); p.fr = V3(10, -6, 5)
+            p.hl = V3(0, 10, 5); p.hr = V3(0, -10, 5)
+        case .sleep, .lieDown:
+            // A giraffe folds its neck down to the ground to sleep.
+            p.hip = V3(-14, 0, 22); p.chest = V3(10, 0, 26); p.head = V3(30, 0, 32 + breathe * 0.6)
+            p.headPitch = 0.30
+            p.hipR = 13; p.chestR = 13.5
+        case .leftPaw, .rightPaw, .bothPaws:
+            let k = t < 0.09 ? t / 0.09 : max(0, 1 - (t - 0.09) / 0.3)
+            if act != .rightPaw { p.fl = V3(18 + k * 4, 6, 5 + k * 10) }
+            if act != .leftPaw { p.fr = V3(18 + k * 4, -6, 5 + k * 10) }
+            p.head.x += k * 3
+        case .meow, .purr:
+            let k = smooth(t / 0.12) * (1 - smooth((t - 0.8) / 0.25))
+            p.mouth = k
+            p.head.x += 3 * k
+            p.head.z += 4 * k
+            p.headPitch = 0.10 - 0.2 * k
+        case .roll:
+            p.rollY = rollAngle
+            p.hip = V3(-10, 0, 24); p.chest = V3(8, 0, 26); p.head = V3(20, 0, 30)
+        case .stretch, .wake:
+            let k = sin(min(1, t) * .pi)
+            p.chest.z += 4 * k; p.head.z += 10 * k
+            p.headPitch = 0.10 - 0.16 * k
+        case .loading:
+            p.headRoll = sin(time * 2.6) * 0.14
+        default:
+            p.chest.z += breathe * 0.6
+            p.head.z += breathe * 0.3
+        }
+        let look = wrapAngle(-.pi / 2 - heading)
+        if act == .idle || act == .walk || act == .run {
             p.headYaw = max(-0.22, min(0.22, look))
         }
         return p

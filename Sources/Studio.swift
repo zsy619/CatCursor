@@ -561,7 +561,7 @@ struct WorkshopTab: View {
     private var gallery: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("30 个内置预设（猫咪 · 萌宠 · 熊猫 · 恐龙 · 海洋与极地 · 鸟类）& 自定义角色，点选即实时应用到桌面").font(.system(size: 12.5, weight: .bold))
+                Text("36 个内置预设（猫咪 · 萌宠 · 熊猫 · 恐龙 · 海洋与极地 · 鸟类 · 新伙伴）& 自定义角色，点选即实时应用到桌面").font(.system(size: 12.5, weight: .bold))
                 Spacer()
                 Button("随机惊喜") { model.add(.random()) }.buttonStyle(Pill())
                 Button("复制当前角色") { model.duplicate() }.buttonStyle(Pill())
@@ -602,7 +602,7 @@ struct StyleEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text("名称"); TextField("角色名", text: bind(\.name)).textFieldStyle(.roundedBorder) }
             if s.isBuiltin { Text("修改任意参数将自动创建你的专属副本并实时应用。").font(.system(size: 11)).foregroundStyle(.secondary) }
-            Picker("物种", selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 }; $0.tailKind = .auto; $0.crest = .auto; if a == .panda { $0.pattern = .panda } else if a == .redpanda { $0.pattern = .redpanda } else if a.isDino || a == .shark || a == .dolphin || a == .turtle { $0.pattern = .belly } else if a == .seal || a == .owl { $0.pattern = .spots; $0.nose = (a == .seal) } else if a == .corgi || a == .penguin { $0.pattern = .tuxedo; $0.nose = (a == .corgi) } else if a == .capybara { $0.pattern = .solid; $0.nose = true } else if a.isFish { $0.pattern = .scales } else if a.isBird { $0.pattern = .feather } else if old.isPanda || old.isDino || old.isOcean || old.isBird { $0.pattern = .solid } } })) {
+            Picker("物种", selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 }; $0.tailKind = .auto; $0.crest = .auto; if a == .panda { $0.pattern = .panda } else if a == .redpanda { $0.pattern = .redpanda } else if a.isDino || a == .shark || a == .dolphin || a == .turtle { $0.pattern = .belly } else if a == .seal || a == .owl { $0.pattern = .spots; $0.nose = (a == .seal) } else if a == .corgi || a == .penguin { $0.pattern = .tuxedo; $0.nose = (a == .corgi) } else if a == .capybara { $0.pattern = .solid; $0.nose = true } else if a.isGiraffe { $0.pattern = .giraffe; $0.nose = false } else if a == .crab { $0.pattern = .solid; $0.nose = false } else if a == .frog { $0.pattern = .belly; $0.nose = false } else if a == .squirrel { $0.pattern = .solid; $0.nose = true } else if a == .pig { $0.pattern = .patches; $0.nose = true } else if a == .hedgehog { $0.pattern = .solid; $0.nose = true } else if a.isFish { $0.pattern = .scales } else if a.isBird { $0.pattern = .feather } else if old.isPanda || old.isDino || old.isOcean || old.isBird { $0.pattern = .solid } } })) {
                 ForEach(Animal.allCases) { Text($0.label).tag($0) }
             }
             if pic {
@@ -647,6 +647,42 @@ struct StyleEditor: View {
                     slider("前鳍肢大小", \.ears, 0.6...1.5)
                     slider("后尾鳍大小", \.tail, 0.6...1.5)
                     Text("小海豹使用柔和斑点毛色、圆润无耳头型与前后鳍肢。").font(.system(size: 11)).foregroundStyle(.secondary)
+                } else if s.animal.isCrab {
+                    title("蟹壳与螯足")
+                    slider("蟹壳宽扁度", \.chub, 0.85...1.3)
+                    slider("螯足大小", \.ears, 0.6...1.5)
+                    color("螯足颜色", \.accessoryColor)
+                    Text("花蟹的壳与双螯使用「蟹壳宽扁度 / 螯足大小」控制，八条腿向两侧扇形张开。").font(.system(size: 11)).foregroundStyle(.secondary)
+                } else if s.animal.isFrog {
+                    title("蹲踞后腿与体型")
+                    slider("圆润体型", \.chub, 0.9...1.35)
+                    slider("后腿粗壮度", \.ears, 0.7...1.5)
+                    color("腹肚颜色", \.accessoryColor)
+                    Text("绿蛙以蹲踞姿态用巨大的后腿跳跃前进，舌头会弹出。").font(.system(size: 11)).foregroundStyle(.secondary)
+                } else if s.animal.isSquirrel {
+                    title("蓬尾与体型")
+                    slider("尾巴蓬松", \.fluff, 1.6...3.4)
+                    slider("头部比例", \.head, 0.9...1.25)
+                    slider("耳朵比例", \.ears, 0.8...1.6)
+                    Text("松鼠以蹲坐姿态抱着大蓬尾，前爪在胸前；尾巴蓬松度可实时调节。").font(.system(size: 11)).foregroundStyle(.secondary)
+                } else if s.animal == .pig {
+                    title("猪鼻与体型")
+                    slider("圆润体型", \.chub, 0.9...1.4)
+                    slider("头部比例", \.head, 0.9...1.25)
+                    color("猪鼻颜色", \.accessoryColor)
+                    Text("小猪的扁猪鼻盘与卷尾由「猪鼻颜色 / 圆润体型」控制。").font(.system(size: 11)).foregroundStyle(.secondary)
+                } else if s.animal == .hedgehog {
+                    title("背刺与体型")
+                    slider("圆润体型", \.chub, 0.9...1.4)
+                    slider("背刺高度", \.ears, 0.7...1.6)
+                    color("背刺颜色", \.accessoryColor)
+                    Text("小刺猬低伏着身子，背上簌簌的尖刺由「背刺高度」控制。").font(.system(size: 11)).foregroundStyle(.secondary)
+                } else if s.animal.isGiraffe {
+                    title("长颈与体型")
+                    slider("颈部修长度", \.head, 0.85...1.35)
+                    slider("长腿比例", \.ears, 0.7...1.5)
+                    color("斑纹与蹄色", \.accessoryColor)
+                    Text("长颈鹿的极长脖子、细长腿与头顶骨角都随「颈部修长度 / 长腿比例」实时变化。").font(.system(size: 11)).foregroundStyle(.secondary)
                 } else if s.animal.isBird {
                     title(s.animal == .penguin ? "企鹅体型与配色" : (s.animal == .owl ? "猫头鹰羽簇与体型" : "羽冠 · 尾羽 · 体型"))
                     slider("圆润体型", \.chub, 0.9...1.35)
