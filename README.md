@@ -4,8 +4,10 @@
 
 ## 核心特性
 
-1. **12 个内置角色 + 无限 DIY 捏脸**
-   - 内置午夜黑猫（Midnight）、橘子虎斑（Marmalade）、燕尾绅士（Tuxedo）、三花团子（Calico）、暹罗奶茶（Siamese）、烟灰胖喵（Smoke）、绒尾赤狐（Fox）、垂耳雪兔（Bunny）、蜂蜜棕熊（Bear）、奶斑小狗（Puppy）、圣诞黑喵（Santa Paws）与萌蛙表情（Emoji）。
+1. **22 个内置角色 + 无限 DIY 捏脸**
+   - 内置午夜黑猫（Midnight）、橘子虎斑（Marmalade）、燕尾绅士（Tuxedo）、三花团子（Calico）、暹罗奶茶（Siamese）、烟灰胖喵（Smoke）、绒尾赤狐（Fox）、垂耳雪兔（Bunny）、蜂蜜棕熊（Bear）、奶斑小狗（Puppy）、圣诞黑喵（Santa Paws）、萌蛙表情（Emoji）、大熊猫（Panda）、小熊猫（Red Panda）、霸王龙（T-Rex）、三角龙（Triceratops）、剑龙（Stegosaurus）、糖果粉恐龙（Pink Dino）、金鱼（Goldfish）、蓝吊鱼（Blue Tang）、公鸡（Rooster）与鹅（Goose）。
+   - **游鱼 · Fish** 拥有专属的身体结构：水平纺锤形鱼身、背鳍帆、胸鳍与腹鳍、以及随游动起伏的扇形尾鳍；动作改为「游泳波」而非四足行走，并配有专属的「BLUB!」气泡音效。
+   - **家禽 · Poultry** 同样拥有独立身体结构：公鸡带锯齿鸡冠、肉垂、尖锐弯钩喙与两片高翘镰刀尾羽；鹅则为修长的 S 形长颈与短钝喙。两者的动作改为「踱步摇摆」，并配有专属的「COCK-A-DOODLE!」鸡鸣与「HONK!」鹅叫音效。
    - 支持中英双语界面、毛色/花纹/耳型/尾型/眼型/配饰/体型滑块与自定义贴纸图片，修改即实时应用到桌面宠物。
 2. **20 种程序化弹簧动作状态**
    - 覆盖待机（Idle）、散步（Walk）、奔跑（Run）、坐姿（Sit）、等待（Loading）、趴卧（Lie down）、睡觉（Sleep + 飘动 Zzz）、醒来（Wake up）、左爪/右爪/双爪（Left/Right/Both paws）、旋转摔倒（Spin & fall + 星星）、呼噜转圈（Purr & turn + 爱心）、伸懒腰（Stretch）、叫声气泡（Voice）、翻滚（Roll）、滚轮拉长（Scroll stretch）、刨地嗅探（Dig/sniff + 尘土）、轻摇（Shake gently）与剧烈摇晕（Shake hard + 晕眩水洼与蚊香眼）。
@@ -30,8 +32,8 @@ CatCursor/
 └── Sources/
     ├── main.swift            # 菜单栏、全局快捷键 (⌃⌥⌘C) 与应用生命周期
     ├── Model.swift           # 持久化配置与自定义样式存储
-    ├── Style.swift           # 12 个内置角色与 DIY 样式数据模型
-    ├── Pose.swift            # 20+ 种动作状态与弹簧骨骼动力学
+    ├── Style.swift           # 22 个内置角色与 DIY 样式数据模型
+    ├── Pose.swift            # 20+ 种动作状态、弹簧骨骼动力学与鱼类/禽类专属姿态
     ├── Rig.swift             # 3D 投影骨骼与图元构建
     ├── Renderer.swift        # Metal 渲染管线与自定义着色器
     ├── Effects.swift         # 气泡/Zzz/爱心/星星/尘土/晕眩水洼与红蓝黄虚线骨骼

@@ -57,11 +57,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         m.addItem(.separator())
 
         // Characters submenu (12 built-ins + custom)
-        let styles = NSMenuItem(title: "切换角色（18 预设 + 自定义）", action: nil, keyEquivalent: ""), sub = NSMenu()
+        let styles = NSMenuItem(title: "切换角色（22 预设 + 自定义）", action: nil, keyEquivalent: ""), sub = NSMenu()
         func header(_ t: String) { let h = NSMenuItem(title: t, action: nil, keyEquivalent: ""); h.isEnabled = false; sub.addItem(h) }
         var group = ""
         for s in model.all {
-            let g0 = !s.isBuiltin ? "自定义 · Custom" : (s.animal.isDino ? "恐龙 · Dinosaurs" : (s.animal.isPanda ? "熊猫 · Pandas" : "猫咪与萌宠 · Cats & Friends"))
+            let g0 = !s.isBuiltin ? "自定义 · Custom" : (s.animal.isDino ? "恐龙 · Dinosaurs" : (s.animal.isPanda ? "熊猫 · Pandas" : (s.animal.isFish ? "游鱼 · Fish" : (s.animal.isBird ? "家禽 · Poultry" : "猫咪与萌宠 · Cats & Friends"))))
             if g0 != group { if !group.isEmpty { sub.addItem(.separator()) }; header(g0); group = g0 }
             let i = NSMenuItem(title: s.displayName, action: #selector(pick(_:)), keyEquivalent: "")
             i.target = self; i.representedObject = s.id; i.state = s.id == model.selected ? .on : .off

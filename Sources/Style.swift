@@ -2,7 +2,7 @@ import AppKit
 import simd
 
 enum Animal: String, Codable, CaseIterable, Identifiable {
-    case cat, fox, bunny, bear, dog, picture, panda, redpanda, trex, triceratops, stegosaurus, pinkdino
+    case cat, fox, bunny, bear, dog, picture, panda, redpanda, trex, triceratops, stegosaurus, pinkdino, fish, rooster, goose
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -18,10 +18,16 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .triceratops: return "三角龙 · Triceratops"
         case .stegosaurus: return "剑龙 · Stegosaurus"
         case .pinkdino: return "糖果粉恐龙 · Pink Dino"
+        case .fish: return "游鱼 · Fish"
+        case .rooster: return "公鸡 · Rooster"
+        case .goose: return "鹅 · Goose"
         }
     }
     var isDino: Bool { self == .trex || self == .triceratops || self == .stegosaurus || self == .pinkdino }
     var isPanda: Bool { self == .panda || self == .redpanda }
+    var isFish: Bool { self == .fish }
+    /// Birds share a body plan: two legs, a beak, wings and a fan of tail feathers.
+    var isBird: Bool { self == .rooster || self == .goose }
     /// Tail used when the style leaves the tail type on "follow species".
     var defaultTail: TailKind {
         switch self {
@@ -54,16 +60,19 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .triceratops: return "STOMP!"
         case .stegosaurus: return "GROWL!"
         case .pinkdino: return "MEEP!"
+        case .fish: return "BLUB!"
+        case .rooster: return "COCK-A-DOODLE!"
+        case .goose: return "HONK!"
         }
     }
 }
 
 enum Pattern: Int, Codable, CaseIterable, Identifiable {
-    case solid, tabby, tuxedo, patches, points, spots, panda, redpanda, belly
+    case solid, tabby, tuxedo, patches, points, spots, panda, redpanda, belly, scales, feather
     var id: Int { rawValue }
     var label: String {
         ["纯色 · Solid", "虎斑 · Tabby", "燕尾 · Tuxedo", "三花斑块 · Patches", "重点色 · Points", "波点 · Spots",
-         "熊猫黑白 · Panda", "小熊猫面纹 · Red Panda", "恐龙肚皮 · Dino belly"][rawValue]
+         "熊猫黑白 · Panda", "小熊猫面纹 · Red Panda", "恐龙肚皮 · Dino belly", "鱼鳞 · Scales", "羽毛 · Feathers"][rawValue]
     }
 }
 
@@ -145,7 +154,11 @@ struct Style: Codable, Identifiable, Equatable {
         "trex": "霸王龙",
         "triceratops": "三角龙",
         "stegosaurus": "剑龙",
-        "pinkdino": "糖果粉恐龙"
+        "pinkdino": "糖果粉恐龙",
+        "goldfish": "金鱼",
+        "tangfish": "蓝吊鱼",
+        "rooster": "公鸡",
+        "goose": "鹅"
     ]
 
     var displayName: String {
@@ -176,6 +189,10 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "triceratops", name: "Triceratops", animal: .triceratops, pattern: .belly, fur: "6E8C9E", fur2: "F2E6CC", eye: "2B2B30", pupil: "101014", pupilSize: 0.86, eyeSize: 0.9, outline: "E8EEF1", inner: "D9C7A4", nose: true, accent: "F2E6CC", accessoryColor: "E9D7B0", chub: 1.24, head: 1.06, tail: 0.85, word: "STOMP!"),
         Style(id: "stegosaurus", name: "Stegosaurus", animal: .stegosaurus, pattern: .belly, fur: "E39A3B", fur2: "F8E3B0", eye: "3A2414", pupil: "160C06", pupilSize: 0.86, eyeSize: 0.92, outline: "FBF0DC", inner: "C9702A", nose: true, accent: "C9702A", accessoryColor: "B5532A", chub: 1.18, head: 0.98, tail: 1.1, word: "GROWL!"),
         Style(id: "pinkdino", name: "Pink Dino", animal: .pinkdino, pattern: .belly, fur: "F5A9C6", fur2: "FFF1E6", eye: "4A2A3A", pupil: "1E0E18", pupilSize: 0.9, eyeSize: 1.12, outline: "FFF6FA", inner: "F7C6DA", nose: true, accent: "C9B3F0", accessoryColor: "C3AAEE", chub: 1.08, head: 1.12, tail: 0.95, word: "MEEP!"),
+        Style(id: "goldfish", name: "Goldfish", animal: .fish, pattern: .scales, fur: "F08A3C", fur2: "FFE2B0", eye: "2A1A10", pupil: "140C06", pupilSize: 0.78, eyeSize: 1.1, outline: "FFF3DC", inner: "FFD08A", nose: false, accent: "FFC24D", accessoryColor: "E2571F", chub: 1.16, head: 1.05, ears: 1.0, tail: 1.2, fluff: 1.4, word: "BLUB!"),
+        Style(id: "tangfish", name: "Blue Tang", animal: .fish, pattern: .scales, fur: "3F7BD6", fur2: "F5D64A", eye: "101820", pupil: "000000", pupilSize: 0.8, eyeSize: 1.05, outline: "EAF4FF", inner: "FFD166", nose: false, accent: "F5D64A", accessoryColor: "FFC24D", chub: 1.22, head: 1.02, tail: 1.05, fluff: 1.1, word: "BLUB!"),
+        Style(id: "rooster", name: "Rooster", animal: .rooster, pattern: .feather, fur: "C33A1E", fur2: "F2C14E", eye: "F2A516", pupil: "1A1008", pupilSize: 0.74, eyeSize: 1.02, outline: "FFF6E8", inner: "F5A516", nose: false, accent: "E8452F", accessoryColor: "E8452F", chub: 1.06, head: 0.98, ears: 1.0, tail: 1.35, fluff: 1.9, word: "COCK-A-DOODLE!"),
+        Style(id: "goose", name: "Goose", animal: .goose, pattern: .feather, fur: "FBFAF6", fur2: "E4E2DA", eye: "2A2018", pupil: "120C08", pupilSize: 0.8, eyeSize: 1.0, outline: "FFFFFF", inner: "F5C542", nose: false, accent: "F5A516", accessoryColor: "F5761A", chub: 1.14, head: 0.95, ears: 1.0, tail: 1.05, fluff: 1.2, word: "HONK!"),
     ]
     var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
 
@@ -184,7 +201,7 @@ struct Style: Codable, Identifiable, Equatable {
         var s = Style()
         s.id = UUID().uuidString
         s.name = ["饼干 Biscuit", "像素 Pixel", "麻薯 Mochi", "面条 Noodle", "华夫 Waffles", "酸瓜 Pickle", "彗星 Comet", "橄榄 Olive", "豆腐 Tofu", "闪电 Ziggy"].randomElement()!
-        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .panda, .redpanda, .trex, .triceratops, .stegosaurus, .pinkdino].randomElement()!
+        s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog, .panda, .redpanda, .trex, .triceratops, .stegosaurus, .pinkdino, .fish, .rooster, .goose].randomElement()!
         s.word = s.animal.word
         s.pattern = Pattern.allCases.randomElement()!
         let h = CGFloat.random(in: 0...1), dark = Bool.random()

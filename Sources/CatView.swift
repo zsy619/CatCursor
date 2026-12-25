@@ -34,7 +34,10 @@ final class CatView: NSView {
         guard bounds.width > 4 else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
         arrange()
-        let f = buildRig(a.pose, style: s, heading: a.heading + a.spin, eyes: a.eyes, spinner: a.act == .loading ? frac(a.time * 1.1) : -1, time: a.time)
+        a.isFish = s.animal.isFish
+        a.isBird = s.animal.isBird
+        a.birdIsGoose = s.animal == .goose
+        let f = buildRig(a.pose, style: s, heading: a.heading + a.spin, eyes: a.eyes, spinner: a.act == .loading ? frac(a.time * 1.1) : -1, time: a.time, bones: bones && s.animal != .picture)
         let pic = s.animal == .picture
         metal.isHidden = pic; sticker.isHidden = !pic; stickerShadow.isHidden = !pic
         if pic { drawSticker(a, s) } else { Renderer.shared.draw(f, in: metal) }

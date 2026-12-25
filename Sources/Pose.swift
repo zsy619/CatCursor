@@ -170,6 +170,11 @@ final class Animator {
     var rollAngle: Float = 0
     var rollSpeed: Float = 5
     var loudness: Float = 0.7
+    /// Set when the current character is a fish: the body plan and the poses change
+    /// completely, because a fish swims instead of walking on four legs.
+    var isFish = false
+    /// Set when the current character is a bird (rooster or goose).
+    var isBird = false
     private var blinkAt: Float = 2, twitchAt: Float = 3
 
     var finished: Bool { act.duration.map { t >= $0 } ?? false }
@@ -246,6 +251,8 @@ final class Animator {
     }
 
     private func target() -> Pose {
+        if isFish { return fishTarget() }
+        if isBird { return birdTarget() }
         var p = Pose()
         let breathe = sin(time * 2.4)
         switch act {
@@ -415,4 +422,238 @@ final class Animator {
         p.hip = V3(-14, 0, 37); p.chest = V3(15, 0, 19); p.head = V3(24, 0, 34); p.headPitch = 0.2
         p.fl = V3(35, 6, 5); p.fr = V3(35, -6, 5); p.tailUp = 1.2; p.tailCurl = 0.1
     }
+
+    /// The fish body plan: a long horizontal spindle that swims with a travelling wave.
+    /// Each action maps onto a swimming motion rather than a mammalian one.
+    private func fishTarget() -> Pose {
+        var p = Pose()
+        p.hip = V3(-18, 0, 25)
+        p.chest = V3(10, 0, 28)
+        p.head = V3(26, 0, 30)
+        p.headPitch = 0.04
+        p.headRoll = 0
+        p.headYaw = 0
+        p.earBack = 0
+        p.tailBase = V3(-11, 0, 4)
+        p.tailUp = 0.25
+        p.tailCurl = 0.05
+        p.tailSide = 0
+        p.tailSideCurl = 0
+        p.tailWave = 0.55
+        p.hipR = 15.5
+        p.chestR = 17.5
+        p.squash = 0
+        p.lift = 0
+        p.eyeOpen = 1
+
+        // How fast the body undulates, and how wide the tail sweeps.
+        var rate: Float = 4.2
+        var amp: Float = 1.0
+        switch act {
+        case .idle, .sit, .loading, .lieDown:
+            rate = 2.0; amp = 0.45
+        case .walk: rate = 4.2; amp = 0.9
+        case .run: rate = 8.5; amp = 1.35
+        case .sleep: rate = 1.2; amp = 0.25
+        case .roll, .fall, .shakeHard:
+            rate = 6.0; amp = 1.1
+        case .stretch, .wake:
+            rate = 3.0; amp = 0.6
+        default:
+            rate = 4.2; amp = 0.9
+        }
+        // The wave travels from the head towards the tail.
+        let t: Float = time
+        let w: Float = Float(sin(t * rate)) * amp
+        let w1: Float = Float(sin(t * rate - 0.9))
+        let w2: Float = Float(sin(t * rate - 2.0))
+        let w3: Float = Float(sin(t * rate - 2.6))
+        p.chest.y += w * 2.6
+        p.head.y += w1 * 4.2 * amp
+        p.headRoll = w1 * 0.12 * amp
+        p.hip.y += w2 * 3.4 * amp
+        p.tailSide = w3 * 0.35 * amp
+        p.tailSideCurl = w3 * 0.28 * amp
+
+        switch act {
+        case .sleep:
+            // Resting on the bottom: the body settles and the wave almost stops.
+            p.hip = V3(-18, 0, 18); p.chest = V3(10, 0, 20); p.head = V3(26, 0, 22)
+            p.headPitch = 0.1; p.hipR = 14.5; p.chestR = 15.5
+        case .lieDown:
+            p.hip = V3(-18, 0, 20); p.chest = V3(10, 0, 23); p.head = V3(26, 0, 25)
+            p.hipR = 14.5; p.chestR = 16
+        case .sit:
+            // A fish "sitting" hovers upright, nose up.
+            p.hip = V3(-16, 0, 22); p.chest = V3(8, 0, 30); p.head = V3(20, 0, 42)
+            p.headPitch = -0.25; p.hipR = 13.5; p.chestR = 15.5
+        case .run:
+            // A sprinting fish arches and drives forward.
+            p.lift = 3.5
+            p.hip = V3(-19, 0, 26); p.chest = V3(11, 0, 29); p.head = V3(28, 0, 31)
+        case .meow, .purr:
+            p.mouth = smooth(t / 0.12) * (1 - smooth((t - 0.8) / 0.25))
+            p.headPitch = 0.04 + p.mouth * 0.22
+            p.head.z += p.mouth * 3
+        case .roll:
+            p.rollY = rollAngle
+            p.hip = V3(-10, 0, 22); p.chest = V3(8, 0, 24); p.head = V3(20, 0, 26)
+            p.hipR = 15.5; p.chestR = 15.5
+        case .stretch:
+            // A fish "stretching" arches its back and fans the tail wide.
+            p.chest.z += 6 * sin(min(1, t) * .pi)
+            p.head.z += 8 * sin(min(1, t) * .pi)
+            p.headPitch = -0.2 * sin(min(1, t) * .pi)
+        case .loading:
+            p.headRoll = sin(time * 2.6) * 0.16
+        case .wake:
+            p.head.z += 6 * smooth(t / 0.6)
+            p.headPitch = 0.04 + 0.2 * smooth(t / 0.6)
+        default:
+            break
+        }
+
+        // Look toward the pointer, like the other animals do.
+        let look = wrapAngle(-.pi / 2 - heading)
+        if act == .idle || act == .walk || act == .run {
+            p.headYaw = max(-0.22, min(0.22, look))
+        }
+        return p
+    }
+
+    /// The bird body plan: an upright body on two legs, with a bobbing head.
+    /// A goose carries a long S-curved neck; a rooster is compact with a high tail.
+    private func birdTarget() -> Pose {
+        var p = Pose()
+        let goose: Float = isGoose ? 1.0 : 0.0
+        let tall: Float = 1 + goose * 0.55
+
+        // Torso: higher and more upright than a four-legged animal.
+        p.hip = V3(-13, 0, 30)
+        p.chest = V3(9, 0, isGoose ? 46 : 48)
+        p.hipR = 15.5
+        p.chestR = 16.5
+        p.squash = 0
+        p.lift = 0
+        p.earBack = 0
+
+        // Head: a goose's head rides far above the body on a long S-curved neck.
+        p.head = V3(isGoose ? 18 : 20, 0, isGoose ? 96 : 70)
+        p.headPitch = isGoose ? 0.12 : 0.05
+        p.headRoll = 0
+        p.headYaw = 0
+
+        // Legs: birds stand on two legs, so the front pair is dropped.
+        p.fl = V3(6, 6, 4); p.fr = V3(6, -6, 4)
+        p.hl = V3(-9, 7, 4); p.hr = V3(-9, -7, 4)
+
+        // Tail feathers angle up behind the bird.
+        p.tailBase = V3(-11, 0, 8)
+        p.tailUp = isGoose ? 0.35 : 0.95
+        p.tailCurl = 0.08
+        p.tailSide = 0
+        p.tailSideCurl = 0
+        p.tailWave = 0.35
+        p.eyeOpen = 1
+
+        // A walking bird bobs its head and body with each step.
+        let step: Float = phase * 2 * .pi
+        var bob: Float = 0
+        var stride: Float = 0
+        switch act {
+        case .walk, .drag:
+            bob = Float(sin(step * 2)) * 2.2
+            stride = Float(sin(step)) * 7
+        case .run:
+            bob = abs(Float(sin(step))) * 3.4
+            stride = Float(sin(step)) * 10
+        case .idle, .sit, .loading:
+            bob = Float(sin(time * 2.2)) * 0.9
+        case .sleep:
+            bob = Float(sin(time * 1.4)) * 0.5
+        default:
+            bob = Float(sin(time * 2.4)) * 1.2
+        }
+        p.chest.z += bob
+        p.head.z += bob * 1.6
+        p.hip.z += bob * 0.3
+        // The head leads the stride slightly, which is how birds actually walk.
+        p.head.x += stride * 0.35
+        p.chest.x += stride * 0.18
+        p.fl.x += stride; p.fr.x -= stride
+        p.hl.x -= stride; p.hr.x += stride
+        p.fl.z = max(0, sin(step) * 5); p.fr.z = max(0, sin(step + .pi) * 5)
+        p.hl.z = max(0, sin(step + .pi) * 5); p.hr.z = max(0, sin(step) * 5)
+
+        switch act {
+        case .sit:
+            // A sitting bird folds its legs under its body.
+            p.hip = V3(-10, 0, 20); p.chest = V3(8, 0, isGoose ? 40 : 38)
+            p.head = V3(isGoose ? 14 : 16, 0, isGoose ? 76 : 56)
+            p.fl = V3(12, 6, 4); p.fr = V3(12, -6, 4)
+            p.hl = V3(2, 9, 4); p.hr = V3(2, -9, 4)
+        case .lieDown:
+            // Resting on the ground: the neck folds down and the body settles.
+            p.hip = V3(-14, 0, 14); p.chest = V3(8, 0, isGoose ? 22 : 20)
+            p.head = V3(isGoose ? 20 : 22, 0, isGoose ? 30 : 28)
+            p.headPitch = isGoose ? 0.35 : 0.2
+            p.hipR = 14.5; p.chestR = 15
+        case .sleep:
+            if t < 0.5 {
+                p.hip = V3(-10, 0, 20); p.chest = V3(8, 0, isGoose ? 40 : 38)
+                p.head = V3(isGoose ? 14 : 16, 0, isGoose ? 74 : 54)
+                p.fl = V3(12, 6, 4); p.fr = V3(12, -6, 4)
+                p.hl = V3(2, 9, 4); p.hr = V3(2, -9, 4)
+            } else {
+                p.hip = V3(-14, 0, 13); p.chest = V3(8, 0, isGoose ? 21 : 19)
+                p.head = V3(isGoose ? 20 : 22, 0, isGoose ? 28 : 26)
+                p.headPitch = isGoose ? 0.4 : 0.24
+                p.hipR = 14; p.chestR = 14.5
+            }
+        case .wake:
+            let k = smooth(t / 0.6)
+            p.head.z += 10 * k
+            p.headPitch = 0.2 - 0.14 * k
+        case .stretch:
+            // A bird stretches by standing tall and shaking out its wings.
+            let k = sin(min(1, t) * .pi)
+            p.chest.z += 5 * k
+            p.head.z += 9 * k
+            p.head.x += 3 * k
+            p.tailUp += 0.25 * k
+        case .meow:
+            // A bird's call: the head thrusts forward and the beak opens.
+            let k = smooth(t / 0.12) * (1 - smooth((t - 0.85) / 0.25))
+            p.mouth = k
+            p.head.x += 5 * k
+            p.head.z += 4 * k
+            p.headPitch = 0.05 - 0.2 * k
+        case .purr:
+            let k = smooth(t / 0.15) * (1 - smooth((t - 1.6) / 0.35))
+            p.head.x += 4 * k
+            p.head.z += 6 * k
+            p.headPitch = 0.05 - 0.28 * k
+        case .roll:
+            p.rollY = rollAngle
+            p.hip = V3(-8, 0, 22); p.chest = V3(8, 0, isGoose ? 28 : 26)
+            p.head = V3(12, 0, isGoose ? 44 : 36)
+            p.hipR = 15; p.chestR = 15
+        case .loading:
+            p.headRoll = sin(time * 2.6) * 0.16
+            p.head.x += 3
+        default:
+            break
+        }
+
+        // Look toward the pointer, like the other animals do.
+        let look = wrapAngle(-.pi / 2 - heading)
+        if act == .idle || act == .walk || act == .run {
+            p.headYaw = max(-0.3, min(0.3, look))
+        }
+        return p
+    }
+
+    /// A goose is the long-necked one; a rooster is the compact one.
+    private var isGoose: Bool { birdIsGoose }
+    var birdIsGoose = false
 }
