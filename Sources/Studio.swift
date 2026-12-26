@@ -512,6 +512,10 @@ struct WorkshopTab: View {
     @StateObject var stage = Stage()
     @State private var subTab = 0
     @State private var confirmDelete: Style?
+    /// The gallery search text.
+    @State private var search = ""
+    /// The gallery group filter; nil means every group.
+    @State private var group: AnimalGroup?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -558,30 +562,85 @@ struct WorkshopTab: View {
         } message: { Text("删除后无法恢复。") }
     }
 
+    /// The gallery. With 86 characters a single scrolling strip is unusable, so the
+    /// gallery is a searchable, grouped grid instead.
     private var gallery: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("36 个内置预设（猫咪 · 萌宠 · 熊猫 · 恐龙 · 海洋与极地 · 鸟类 · 新伙伴）& 自定义角色，点选即实时应用到桌面").font(.system(size: 12.5, weight: .bold))
+                Text("\(Style.builtins.count) 个内置预设 & 自定义角色").font(.system(size: 12.5, weight: .bold))
                 Spacer()
                 Button("随机惊喜") { model.add(.random()) }.buttonStyle(Pill())
                 Button("复制当前角色") { model.duplicate() }.buttonStyle(Pill())
                 if !model.current.isBuiltin { Button("删除") { confirmDelete = model.current }.buttonStyle(Pill()) }
             }
-            ScrollViewReader { sc in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(model.custom.reversed() + Style.builtins) { s in
+            // Search: the fastest way to reach one of many characters.
+            HStack(spacing: 6) {
+                Image(nsImage: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "") ?? NSImage())
+                    .resizable().frame(width: 13, height: 13).foregroundStyle(.secondary)
+                TextField("搜索角色名称…", text: $search)
+                    .textFieldStyle(.plain)
+                    .frame(height: 24)
+                if !search.isEmpty { Button("清除") { search = "" }.buttonStyle(Pill()) }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 8).fill(cardBg))
+
+            // Group filters. The counts keep the tabs honest about what is inside.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(AnimalGroup.allCases) { g in
+                        let n = galleryItems.filter { $0.group == g }.count
+                        if n > 0 {
+                            Button { group = g } label: {
+                                Text("\(g.label) \(n)").font(.system(size: 11.5, weight: group == g ? .bold : .medium))
+                                    .padding(.horizontal, 9).frame(height: 24)
+                                    .background(Capsule().fill(group == g ? gold : cardBg))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    Button { group = nil } label: {
+                        Text("全部 \(galleryItems.count)").font(.system(size: 11.5, weight: group == nil ? .bold : .medium))
+                            .padding(.horizontal, 9).frame(height: 24)
+                            .background(Capsule().fill(group == nil ? gold : cardBg))
+                    }.buttonStyle(.plain)
+                }
+            }
+
+            // The grid: a fixed column count, so every character gets the same cell
+            // and the whole set can be scanned at a glance.
+            let items = filteredItems
+            if items.isEmpty {
+                Text("没有匹配「\(search)」的角色").font(.system(size: 12)).foregroundStyle(.secondary).padding(.vertical, 12)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+                        ForEach(items) { s in
                             Button { model.selected = s.id } label: {
                                 VStack(spacing: 2) {
-                                    Image(nsImage: Thumbs.image(s)).frame(width: 78, height: 68)
-                                    Text(s.shortName).font(.system(size: 11, weight: s.id == model.selected ? .bold : .regular)).lineLimit(1).frame(width: 78)
-                                }.padding(.vertical, 5).padding(.horizontal, 4)
-                                .background(RoundedRectangle(cornerRadius: 12).fill(s.id == model.selected ? gold.opacity(0.45) : cardBg)).contentShape(Rectangle())
+                                    Image(nsImage: Thumbs.image(s)).frame(width: 66, height: 58)
+                                    Text(s.shortName).font(.system(size: 10, weight: s.id == model.selected ? .bold : .regular)).lineLimit(1).frame(width: 66)
+                                }.padding(.vertical, 4).padding(.horizontal, 3)
+                                .background(RoundedRectangle(cornerRadius: 10).fill(s.id == model.selected ? gold.opacity(0.45) : cardBg)).contentShape(Rectangle())
                             }.buttonStyle(.plain).id(s.id)
                         }
                     }.padding(.bottom, 4)
-                }.onChange(of: model.selected) { _, n in withAnimation { sc.scrollTo(n, anchor: .center) } }
+                }
+                .frame(height: 178)
             }
+        }
+    }
+
+    /// The styles shown in the gallery: the user's own first, then the built-ins.
+    private var galleryItems: [Style] { model.custom.reversed() + Style.builtins }
+
+    /// The gallery items after the search box and the group filter.
+    private var filteredItems: [Style] {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        return galleryItems.filter { s in
+            if let g = group, s.group != g { return false }
+            guard !q.isEmpty else { return true }
+            return s.shortName.lowercased().contains(q) || s.name.lowercased().contains(q)
+                || s.animal.label.lowercased().contains(q) || s.animal.rawValue.contains(q)
         }
     }
 }
@@ -602,7 +661,7 @@ struct StyleEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text("名称"); TextField("角色名", text: bind(\.name)).textFieldStyle(.roundedBorder) }
             if s.isBuiltin { Text("修改任意参数将自动创建你的专属副本并实时应用。").font(.system(size: 11)).foregroundStyle(.secondary) }
-            Picker("物种", selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 }; $0.tailKind = .auto; $0.crest = .auto; if a == .panda { $0.pattern = .panda } else if a == .redpanda { $0.pattern = .redpanda } else if a.isDino || a == .shark || a == .dolphin || a == .turtle { $0.pattern = .belly } else if a == .seal || a == .owl { $0.pattern = .spots; $0.nose = (a == .seal) } else if a == .corgi || a == .penguin { $0.pattern = .tuxedo; $0.nose = (a == .corgi) } else if a == .capybara { $0.pattern = .solid; $0.nose = true } else if a.isGiraffe { $0.pattern = .giraffe; $0.nose = false } else if a == .crab { $0.pattern = .solid; $0.nose = false } else if a == .frog { $0.pattern = .belly; $0.nose = false } else if a == .squirrel { $0.pattern = .solid; $0.nose = true } else if a == .pig { $0.pattern = .patches; $0.nose = true } else if a == .hedgehog { $0.pattern = .solid; $0.nose = true } else if a.isFish { $0.pattern = .scales } else if a.isBird { $0.pattern = .feather } else if old.isPanda || old.isDino || old.isOcean || old.isBird { $0.pattern = .solid } } })) {
+            Picker("物种", selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 }; $0.tailKind = .auto; $0.crest = .auto; $0.pattern = a.profile.pattern; $0.nose = a.profilePatternNeedsNose } })) {
                 ForEach(Animal.allCases) { Text($0.label).tag($0) }
             }
             if pic {

@@ -20,6 +20,11 @@ enum Still {
         a.isFrog = s.animal.isFrog
         a.isSquirrel = s.animal.isSquirrel
         a.isGiraffe = s.animal.isGiraffe
+        if !s.animal.isBespoke {
+            a.catalogGait = s.animal.profile.gait
+            a.catalogAspect = s.animal.profile.aspect
+            a.catalogProfile = s.animal.profile
+        }
         if act == .walk { a.gait = 1.6 } else if act == .run { a.gait = 2.6 }
         a.play(act); a.seek(t)
         c.scaleBy(x: scale, y: scale); c.translateBy(x: -crop.minX, y: -crop.minY)
@@ -108,7 +113,11 @@ enum Still {
     /// Debug picture of one built-in character, large and centred (--char id out.png).
     static func char(_ id: String, _ path: String) {
         guard let s = Style.builtins.first(where: { $0.id == id }) else { print("no such character: \(id)"); return }
-        if let i = image(s, act: .idle, t: 0.3, heading: -2.3, scale: 2, crop: CGRect(x: 20, y: 4, width: 200, height: 212)) { png(i, path) }
+        guard let i = image(s, act: .idle, t: 0.3, heading: -2.3, scale: 2, crop: CGRect(x: 20, y: 4, width: 200, height: 212)) else {
+            print("render failed for \(id)"); return
+        }
+        png(i, path)
+        print("wrote \(path)")
     }
 
     /// Debug contact sheet of every built-in character, four views each (--chars out.png).

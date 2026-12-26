@@ -193,6 +193,13 @@ final class Animator {
     var isSquirrel = false
     /// Set when the current character is a giraffe: it has a very long neck and legs.
     var isGiraffe = false
+    /// Set when the current character comes from the declarative catalogue.
+    /// The catalogue species share one parameterised body plan, so the animator
+    /// only needs to know which gait the profile asks for.
+    var catalogGait: Gait = .walk
+    var catalogAspect: Aspect = .quadruped
+    /// The species profile, so the pose can honour its proportions.
+    var catalogProfile = SpeciesProfile()
     private var blinkAt: Float = 2, twitchAt: Float = 3
 
     var finished: Bool { act.duration.map { t >= $0 } ?? false }
@@ -277,6 +284,7 @@ final class Animator {
         if isSquirrel { return squirrelTarget() }
         if isGiraffe { return giraffeTarget() }
         if isBird { return birdTarget() }
+        if catalogAspect != .quadruped || catalogGait != .walk { return catalogTarget() }
         var p = Pose()
         let breathe = sin(time * 2.4)
         switch act {
@@ -1046,6 +1054,206 @@ final class Animator {
         let look = wrapAngle(-.pi / 2 - heading)
         if act == .idle || act == .walk || act == .run {
             p.headYaw = max(-0.22, min(0.22, look))
+        }
+        return p
+    }
+
+    /// The catalogue body plan: one parameterised pose driven by the species' gait.
+    ///
+    /// Every catalogue species shares this skeleton. The gait decides how the
+    /// body moves, and the profile's proportions decide how it is built.
+    private func catalogTarget() -> Pose {
+        var p = Pose()
+        let w: Float = phase * 2 * .pi
+        let breathe = sin(time * 2.3)
+        // The profile's proportions scale the body: how long it is, how thick it is,
+        // how high the neck rides and how long the legs are.
+        let bodyLen = catalogProfile.bodyLen, girth = catalogProfile.girth
+        let legLen = catalogProfile.legLen, neckLen = catalogProfile.neck
+
+        // A horizontal swimmer lies flat; a serpent lies even flatter; the rest stand.
+        switch catalogAspect {
+        case .fish, .cetacean:
+            p.hip = V3(-18 * bodyLen, 0, 26); p.chest = V3(10 * bodyLen, 0, 29); p.head = V3(26 * bodyLen, 0, 30)
+            p.headPitch = 0.04
+            p.hipR = 15.5 * girth; p.chestR = 17.5 * girth
+            p.tailUp = 0.25; p.tailCurl = 0.05; p.tailWave = 0.55
+            p.fl = V3(12, 8, 4); p.fr = V3(12, -8, 4)
+            p.hl = V3(-14, 8, 4); p.hr = V3(-14, -8, 4)
+        case .serpent:
+            p.hip = V3(-18 * bodyLen, 0, 14); p.chest = V3(10 * bodyLen, 0, 15); p.head = V3(24 * bodyLen, 0, 17)
+            p.headPitch = 0.06
+            p.hipR = 12.5 * girth; p.chestR = 13.0 * girth
+            p.tailUp = 0.12; p.tailCurl = 0.06; p.tailWave = 0.7
+            p.fl = V3(10, 9, 3); p.fr = V3(10, -9, 3)
+            p.hl = V3(-14, 9, 3); p.hr = V3(-14, -9, 3)
+        case .jelly:
+            p.hip = V3(-6, 0, 16); p.chest = V3(4, 0, 30); p.head = V3(4, 0, 32)
+            p.headPitch = 0.0
+            p.hipR = 9 * girth; p.chestR = 10 * girth
+            p.tailUp = 0; p.tailCurl = 0
+            p.fl = V3(4, 6, 12); p.fr = V3(4, -6, 12)
+            p.hl = V3(-4, 6, 10); p.hr = V3(-4, -6, 10)
+        case .arachnid, .insect:
+            p.hip = V3(-10 * bodyLen, 0, 17); p.chest = V3(8 * bodyLen, 0, 18); p.head = V3(19 * bodyLen, 0, 19)
+            p.headPitch = 0.04
+            p.hipR = 11.0 * girth; p.chestR = 11.5 * girth
+            p.tailUp = 0.1; p.tailCurl = 0.05
+            p.fl = V3(8, 9, 3); p.fr = V3(8, -9, 3)
+            p.hl = V3(-9, 9, 3); p.hr = V3(-9, -9, 3)
+        default:
+            // A four-legged animal stands on four legs. Longer legs raise the body,
+            // which is what makes an ostrich tall and a mouse low.
+            let stand = (legLen - 1) * 22
+            p.hip = V3(-17 * bodyLen, 0, 30 + stand); p.chest = V3(11 * bodyLen, 0, 31 + stand)
+            p.head = V3(23 * bodyLen, 0, 54 + stand + (neckLen - 1) * 20)
+            p.headPitch = 0.24
+            p.hipR = 14.5 * girth; p.chestR = 13.5 * girth
+            p.fl = V3(13, 7, 5); p.fr = V3(13, -7, 5)
+            p.hl = V3(-20, 7.5, 5); p.hr = V3(-20, -7.5, 5)
+            p.tailUp = 0.98; p.tailCurl = 0.135; p.tailWave = 0.1
+        }
+        // The gait decides the motion.
+        switch catalogGait {
+        case .walk:
+            let a: Float = 11
+            p.fl += foot(phase, a, 8); p.hr += foot(phase + 0.08, a, 7)
+            p.fr += foot(phase + 0.5, a, 8); p.hl += foot(phase + 0.58, a, 7)
+            let bob = sin(w * 2) * 1.6
+            p.hip.z += bob; p.chest.z -= bob * 0.6; p.head.z -= bob * 0.5
+            p.head.x += sin(w * 2 + 0.6) * 0.9
+            p.hip.y = sin(w) * 1.2; p.chest.y = -sin(w)
+            p.tailUp = 0.95 + sin(w * 2) * 0.07; p.tailSide = sin(w) * 0.32
+            p.tailCurl = 0.15; p.tailWave = 0.14; p.squash = sin(w * 2 + 0.5) * 0.022
+        case .scamper:
+            // Small, fast, jittery: many tiny steps and a quick body tremble.
+            let a: Float = 5
+            p.fl += foot(phase * 2.6, a, 4); p.hr += foot(phase * 2.6 + 0.08, a, 4)
+            p.fr += foot(phase * 2.6 + 0.5, a, 4); p.hl += foot(phase * 2.6 + 0.58, a, 4)
+            p.hip.z += sin(w * 6) * 0.7; p.chest.z += sin(w * 6 + 1) * 0.7
+            p.head.z += sin(w * 6 + 0.5) * 0.9
+            p.tailSide = sin(w * 3) * 0.4
+            p.squash = sin(w * 6) * 0.02
+        case .waddle:
+            // A rolling side-to-side sway, the way a duck or a hippo moves.
+            let roll = sin(w)
+            p.hip.y += roll * 3.2; p.chest.y -= roll * 3.2; p.head.y += roll * 4.5
+            p.hip.z += abs(roll) * 1.6; p.chest.z += abs(roll) * 1.2
+            p.headRoll = roll * 0.10
+            p.fl += foot(phase, 4, 3); p.fr += foot(phase + 0.5, 4, 3)
+            p.hl += foot(phase + 0.5, 4, 3); p.hr += foot(phase, 4, 3)
+            p.tailSide = roll * 0.3
+            p.squash = roll * 0.03
+        case .slither:
+            // An S-wave runs from the head down the body.
+            let a = sin(w * 2) * 5.5
+            p.chest.y += a; p.head.y += a * 1.6; p.hip.y += a * 0.8
+            p.headRoll = sin(w * 2 - 0.8) * 0.10
+            p.head.x += sin(w * 2) * 1.5
+            p.tailSide = sin(w * 2 - 1.4) * 0.5
+            p.tailSideCurl = sin(w * 2 - 1.4) * 0.35
+            p.squash = sin(w * 4) * 0.02
+        case .scuttle:
+            // Many legs move in a travelling ripple, and the body rocks with them.
+            let ripple = sin(w * 2)
+            p.hip.y += ripple * 2.4; p.chest.y += ripple * 1.6; p.head.y += ripple * 3.6
+            p.chest.z += abs(ripple) * 1.6; p.head.z += abs(ripple) * 2.0
+            p.headRoll = ripple * 0.08
+            p.tailSide = ripple * 0.35
+            p.squash = ripple * 0.025
+        case .flutter:
+            // Wings beat fast; the body lifts and drops with them.
+            let beat = sin(w * 4)
+            p.lift = max(0, beat) * 4.0
+            p.chest.z += abs(beat) * 1.4; p.head.z += abs(beat) * 2.0
+            p.fl.z += max(0, beat) * 9; p.fr.z += max(0, -beat) * 9
+            p.tailSide = sin(w * 2) * 0.25
+            p.squash = beat * 0.03
+        case .pulse:
+            // A bell contracts and relaxes.
+            let pulse = sin(w * 2)
+            p.chest.z += pulse * 3.5; p.hip.z += pulse * 2.0
+            p.squash = pulse * 0.14
+            p.head.z += pulse * 1.5
+        case .swim:
+            // A horizontal S-wave, the same idea as the fish but slower.
+            let a = sin(w * 1.6) * 4.0
+            p.chest.y += a; p.head.y += a * 1.5; p.hip.y += a * 0.9
+            p.headRoll = sin(w * 1.6 - 0.8) * 0.10
+            p.tailSide = sin(w * 1.6 - 1.4) * 0.35
+            p.tailSideCurl = sin(w * 1.6 - 1.4) * 0.28
+        case .hop:
+            // Crouch, launch, glide, land.
+            let hop = max(0, sin(w))
+            p.lift = hop * 8.0
+            p.hip.z += hop * 3.0; p.chest.z += hop * 4.5; p.head.z += hop * 5.5
+            p.squash = -hop * 0.12
+            p.hl = V3(p.hl.x + hop * 6, p.hl.y, p.hl.z + hop * 6)
+            p.hr = V3(p.hr.x + hop * 6, p.hr.y, p.hr.z + hop * 6)
+        }
+
+        // The action overrides the gait.
+        switch act {
+        case .idle, .purr, .meow, .leftPaw, .rightPaw, .bothPaws:
+            p.head.z += breathe * 0.7; p.chest.z += breathe * 0.4
+            p.tailUp += sin(time * 1.7) * 0.14; p.tailCurl += sin(time * 1.7 - 0.9) * 0.1
+            p.tailSide = sin(time * 1.1) * 0.3
+            if act == .meow {
+                // The call: the head lifts and the mouth opens.
+                let k = smooth(t / 0.12) * (1 - smooth((t - 0.8) / 0.25))
+                p.mouth = k; p.headPitch += 0.3 * k; p.head.z += 3 * k; p.earBack = 0.35 * k
+            } else if act == .purr {
+                p.head.y = sin(time * 40) * 0.5; p.hip.y = -sin(time * 40) * 0.5
+            }
+        case .sit:
+            sit(&p)
+        case .lieDown:
+            loaf(&p)
+        case .sleep:
+            if t < 0.45 { sit(&p) } else { loaf(&p) }
+        case .loading:
+            sit(&p)
+            p.headRoll = sin(time * 2.6) * 0.2; p.head.y = -sin(time * 2.6) * 2.5
+        case .roll:
+            p.rollY = rollAngle
+            p.hip = V3(-6, 0, 21); p.chest = V3(6, 0, 23); p.head = V3(9, 0, 27)
+            p.hipR = 18.5; p.chestR = 18
+            p.headPitch = -0.7; p.earBack = 0.8; p.tuck = 1
+            p.tailBase = V3(-13, 0, -4); p.tailUp = -1.2; p.tailCurl = 0.62; p.tailWave = 0
+        case .wake:
+            if t < 0.12 { loaf(&p) } else if t < 0.65 { bow(&p) }
+        case .stretch:
+            if t < 1.1 { bow(&p); p.tailUp += sin(time * 6) * 0.1 }
+        case .dig:
+            let dw = time * 13.0, l = max(0, sin(dw)), r = max(0, sin(dw + .pi))
+            p.hip = V3(-14, 0, 38 + sin(dw * 2) * 1.2)
+            p.chest = V3(14, 0, 23 - sin(dw * 2) * 1.0)
+            p.head = V3(29, sin(dw * 0.5) * 2.5, 29 + sin(dw * 2) * 1.5)
+            p.headPitch = -0.35; p.earBack = 0.25
+            p.fl = V3(24 + sin(dw) * 10, 6.5, 5 + l * 10)
+            p.fr = V3(24 + sin(dw + .pi) * 10, -6.5, 5 + r * 10)
+            p.hl = V3(-18, 8, 5); p.hr = V3(-18, -8, 5)
+            p.tailUp = 1.25; p.tailSide = sin(dw * 0.5) * 0.45
+        case .fall:
+            p.tailUp = 0.5
+            if t < 0.8 { run(&p); p.head.z += 4 }
+            else if t < 2.15 {
+                let k = sin(time * 9) * 1.5
+                p.rollX = .pi * 0.9; p.lift = 2
+                p.hip = V3(-16, 0, 33); p.chest = V3(12, 0, 34); p.head = V3(34, 0, 37)
+                p.headPitch = -0.85; p.headYaw = 0.35 * viewSide
+                p.fl = V3(14 + k, 8, 1); p.fr = V3(10 - k, -8, 1)
+                p.hl = V3(-20 - k, 8, 1); p.hr = V3(-16 + k, -8, 1)
+                p.tailUp = 0; p.tailCurl = 0.02
+            } else { loaf(&p); p.head.z += 8 }
+        default:
+            break
+        }
+
+        // Look toward the pointer, like the other animals do.
+        let look = wrapAngle(-.pi / 2 - heading)
+        if act == .idle || act == .walk || act == .run {
+            p.headYaw = max(-0.25, min(0.25, look))
         }
         return p
     }

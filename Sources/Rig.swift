@@ -96,6 +96,18 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     let hs = s.head * 1.1
     func H(_ f: Float, _ l: Float, _ u: Float) -> V3 { pose.head + (F * f + L * l + U * u) * hs }
     let neckEnd = simd_mix(pose.chest, pose.head, V3(repeating: 0.6))
+    // The 50 catalogue species are built from their declarative profile instead of
+    // bespoke branches, so their bodies stay in step with the shared rig.
+    if !s.animal.isBespoke {
+        let prof = s.animal.profile
+        let bones = buildProfileBody(pose: pose, s: s, prof: prof, world: world, proj: proj, ground: ground, flat: flat,
+                                    viewDir: viewDir, add: add, wantBones: out.wantBones)
+        if out.wantBones { out.bones.append(contentsOf: bones) }
+        finishRig(out: &out, pose: pose, s: s, proj: proj, flat: flat, world: world, H: H, F: F, L: L, U: U, R: nil,
+                  viewDir: viewDir, eyes: eyes, spinner: spinner, time: time, shadow: shadow,
+                  tailKind: s.resolvedTail, crest: s.resolvedCrest, neckEnd: neckEnd, tailBones: nil)
+        return out
+    }
     if s.animal.isBird {
         // Birds: a rooster has a short, feathered neck; a goose has a long, slim S-curved neck
         // that rises from the chest, bows back, then curves forward into the small head.
@@ -908,9 +920,22 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     }
 
     // Face frame, colours and switches for the shader
+    finishRig(out: &out, pose: pose, s: s, proj: proj, flat: flat, world: world, H: H, F: F, L: L, U: U, R: R,
+              viewDir: viewDir, eyes: eyes, spinner: spinner, time: time, shadow: shadow,
+              tailKind: tailKind, crest: crest, neckEnd: neckEnd, tailBones: tailBones)
+    return out
+}
+
+/// Fills in the shader uniforms and the head/paw anchors. Shared by the bespoke
+/// rig and the profile-driven rig so both look identical in colour and shading.
+private func finishRig(out: inout RigFrame, pose: Pose, s: Style, proj: (V3) -> V3, flat: (V3) -> V2,
+                       world: (V3) -> V3,
+                       H: (Float, Float, Float) -> V3, F: V3, L: V3, U: V3, R: Float?,
+                       viewDir: (V3) -> V3, eyes: EyeMode, spinner: Float, time: Float, shadow: Float,
+                       tailKind: TailKind, crest: Crest, neckEnd: V3, tailBones: [V2]?) {
     let hc = proj(world(H(1.2, 0, 0)))
     let furC = NSColorCache.rgba(s.fur), lum = simd_dot(V3(furC.x, furC.y, furC.z), V3(0.3, 0.59, 0.11))
-    out.u.headC = SIMD4(hc, R)
+    out.u.headC = SIMD4(hc, R ?? 19 * s.head * 1.1)
     out.u.headF = SIMD4(viewDir(F), 0); out.u.headL = SIMD4(viewDir(L), 0); out.u.headU = SIMD4(viewDir(U), 0)
     out.u.fur = furC; out.u.fur2 = NSColorCache.rgba(s.fur2); out.u.eye = NSColorCache.rgba(s.eye); out.u.pupil = NSColorCache.rgba(s.pupil)
     out.u.outline = NSColorCache.rgba(s.outline); out.u.inner = NSColorCache.rgba(s.inner); out.u.acc = NSColorCache.rgba(s.accessoryColor)
@@ -942,11 +967,10 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     let lead = clamp01((pose.fr.x - pose.fl.x) / 12 + 0.5)
     out.paw = flat(simd_mix(pose.fl, pose.fr, V3(repeating: lead)) + V3(5, 0, -4))
     if out.wantBones {
-        out.bones.append(tailBones)
+        if let tb = tailBones, !tb.isEmpty { out.bones.append(tb) }
         out.bones.append([flat(pose.hip), flat(simd_mix(pose.hip, pose.chest, V3(repeating: 0.5))), flat(pose.chest), flat(neckEnd), flat(pose.head)])
         out.bones.append([flat(pose.head), flat(H(-2, 9, 14)), flat(H(-4, 13, 36))]); out.bones.append([flat(pose.head), flat(H(-2, -9, 14)), flat(H(-4, -13, 36))])
     }
-    return out
 }
 
 import AppKit

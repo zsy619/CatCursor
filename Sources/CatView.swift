@@ -47,6 +47,11 @@ final class CatView: NSView {
         a.isFrog = s.animal.isFrog
         a.isSquirrel = s.animal.isSquirrel
         a.isGiraffe = s.animal.isGiraffe
+        if !s.animal.isBespoke {
+            a.catalogGait = s.animal.profile.gait
+            a.catalogAspect = s.animal.profile.aspect
+            a.catalogProfile = s.animal.profile
+        }
         let f = buildRig(a.pose, style: s, heading: a.heading + a.spin, eyes: a.eyes, spinner: a.act == .loading ? frac(a.time * 1.1) : -1, time: a.time, bones: bones && s.animal != .picture)
         let pic = s.animal == .picture
         metal.isHidden = pic; sticker.isHidden = !pic; stickerShadow.isHidden = !pic

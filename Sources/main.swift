@@ -69,26 +69,19 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         t.keyEquivalentModifierMask = [.control, .option, .command]; t.target = self; m.addItem(t)
         m.addItem(.separator())
 
-        // Characters submenu (30 built-ins + custom), cleanly ordered by category
-        let styles = NSMenuItem(title: "切换角色（36 预设 + 自定义）", action: nil, keyEquivalent: ""), sub = NSMenu()
+        // Characters submenu (all presets + custom), ordered by category
+        let styles = NSMenuItem(title: "切换角色（\(Style.builtins.count) 预设 + 自定义）", action: nil, keyEquivalent: ""), sub = NSMenu()
         func header(_ t: String) { let h = NSMenuItem(title: t, action: nil, keyEquivalent: ""); h.isEnabled = false; sub.addItem(h) }
-        func category(_ s: Style) -> String {
-            if !s.isBuiltin { return "自定义 · Custom" }
-            if s.animal.isPanda { return "熊猫 · Pandas" }
-            if s.animal.isDino { return "恐龙 · Dinosaurs" }
-            if s.animal.isOceanOrPolar { return "海洋与极地 · Ocean & Polar" }
-            if s.animal.isBird { return "鸟类 · Birds" }
-            if s.animal.isCrab || s.animal.isFrog || s.animal.isSquirrel || s.animal == .pig || s.animal == .hedgehog || s.animal.isGiraffe { return "新伙伴 · New Friends" }
-            return "猫咪与萌宠 · Cats & Friends"
-        }
-        let order = ["猫咪与萌宠 · Cats & Friends", "熊猫 · Pandas", "恐龙 · Dinosaurs", "海洋与极地 · Ocean & Polar", "鸟类 · Birds", "新伙伴 · New Friends", "自定义 · Custom"]
+        // The groups come straight from the species catalogue, so the menu and the
+        // gallery always agree on what is in each group.
+        let order = AnimalGroup.allCases.sorted { $0.order < $1.order }
         var firstGroup = true
         for grp in order {
-            let items = model.all.filter { category($0) == grp }
+            let items = model.all.filter { $0.group == grp }
             guard !items.isEmpty else { continue }
             if !firstGroup { sub.addItem(.separator()) }
             firstGroup = false
-            header(grp)
+            header(grp.label)
             for s in items {
                 let i = NSMenuItem(title: s.displayName, action: #selector(pick(_:)), keyEquivalent: "")
                 i.target = self; i.representedObject = s.id; i.state = s.id == model.selected ? .on : .off
