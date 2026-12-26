@@ -19,6 +19,20 @@ final class Model: ObservableObject {
     @Published var soundVolume: Double { didSet { d.set(soundVolume, forKey: "soundVolume") } }
     @Published var showBones: Bool { didSet { d.set(showBones, forKey: "showBones") } }
     @Published var windowPerching: Bool { didSet { d.set(windowPerching, forKey: "windowPerching") } }
+    /// The size of the real system pointer, as a multiplier of the standard arrow.
+    /// Writing it changes the system's pointer, not just the pet, so the value
+    /// is read back from the system and kept in step with it.
+    @Published var pointerSize: Float = 1 { didSet {
+        d.set(Double(pointerSize), forKey: "pointerSize")
+        // The value is only written to the system when the user asked for it;
+        // while the pet follows the system, the system is the source of truth.
+        if !followSystemPointer, ready { SystemPointerSize.apply(pointerSize) }
+    } }
+    /// Set once the model is loaded, so reading the current size does not
+    /// rewrite the system preference it was read from.
+    private var ready = false
+    /// Whether the pet follows the system's pointer size instead of setting it.
+    @Published var followSystemPointer: Bool { didSet { d.set(followSystemPointer, forKey: "followSystemPointer") } }
     @Published var loginError: String?
     var onToggle: ((Bool) -> Void)?, onStyle: (() -> Void)?
     private var saving: DispatchWorkItem?
@@ -27,7 +41,8 @@ final class Model: ObservableObject {
         d.register(defaults: [
             "selected": "midnight", "enabled": true, "size": 72, "opacity": 1,
             "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true,
-            "sounds": true, "soundVolume": 0.5, "showBones": false, "windowPerching": true
+            "sounds": true, "soundVolume": 0.5, "showBones": false, "windowPerching": true,
+            "followSystemPointer": false
         ])
         selected = d.string(forKey: "selected") ?? "midnight"; enabled = d.bool(forKey: "enabled")
         size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity")
@@ -35,6 +50,11 @@ final class Model: ObservableObject {
         hideTyping = d.bool(forKey: "hideTyping"); naps = d.bool(forKey: "naps")
         sounds = d.bool(forKey: "sounds"); soundVolume = d.double(forKey: "soundVolume")
         showBones = d.bool(forKey: "showBones"); windowPerching = d.bool(forKey: "windowPerching")
+        // The pointer size lives in the system preferences, so the starting
+        // value is whatever the system is already using.
+        followSystemPointer = d.bool(forKey: "followSystemPointer")
+        pointerSize = SystemPointerSize.current
+        ready = true
         if let x = try? Data(contentsOf: file) {
             if let l = try? JSONDecoder().decode([Style].self, from: x) { custom = l }
             else { try? FileManager.default.copyItem(at: file, to: Store.folder.appendingPathComponent("styles-unreadable-\(Int(Date().timeIntervalSince1970)).json")) }

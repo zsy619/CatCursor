@@ -156,6 +156,8 @@ let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--sheet"), args.count > i + 1 { Still.sheet(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--chars"), args.count > i + 1 { Still.chars(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--char"), args.count > i + 2 { Still.char(args[i + 1], args[i + 2]); exit(0) }
+if let i = args.firstIndex(of: "--measure"), args.count > i + 1 { AnimMeasure.run(args[i + 1]); exit(0) }
+if args.contains("--pointersize") { PointerSizeCheck.run(); exit(0) }
 if let i = args.firstIndex(of: "--icon"), args.count > i + 2 { if let g = Still.appIcon(Style.builtins[0], px: Int(args[i + 1])!) { Still.png(g, args[i + 2]) }; exit(0) }
 if args.contains("--logictest") { exit(SelfTest.logic() ? 0 : 1) }
 let app = NSApplication.shared, delegate = App()

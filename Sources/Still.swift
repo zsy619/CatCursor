@@ -34,7 +34,7 @@ enum Still {
             return c.makeImage()
         }
         var p = a.pose; tweak?(&p)
-        let f = buildRig(p, style: s, heading: heading + a.spin, eyes: a.eyes, spinner: act == .loading ? frac(t) : -1, time: t, shadow: shadow, bones: bones)
+        let f = buildRig(p, style: s, heading: heading + a.spin, eyes: a.eyes, spinner: act == .loading ? frac(t) : -1, time: t, shadow: shadow, bones: bones, speed: a.speed, gait: a.gait, phase: a.phase)
         if let g = Renderer.shared.image(f, crop: crop, scale: scale) { c.draw(g, in: crop) }
         Effects.draw(c, a, f, s, bones: bones)
         return c.makeImage()

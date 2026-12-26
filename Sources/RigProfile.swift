@@ -12,7 +12,7 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
                       world: (V3) -> V3, proj: (V3) -> V3, ground: (V3) -> V2, flat: (V3) -> V2,
                       viewDir: (V3) -> V3,
                       add: (V3, Float, V3, Float, Part, Float, V3, Float, Float, Float) -> Void,
-                      wantBones: Bool) -> [[V2]] {
+                      wantBones: Bool, speed: Float = 0, gait: Float = 1.3, phase: Float = 0) -> [[V2]] {
     // The head frame, matching the bespoke rig exactly so the face lines up.
     let cyaw = cos(pose.headYaw), syaw = sin(pose.headYaw), cp = cos(pose.headPitch), sp = sin(pose.headPitch)
     let cr2 = cos(pose.headRoll), sr = sin(pose.headRoll)
@@ -117,6 +117,20 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
     }
 
     // MARK: Legs
+    // How far the body travels in one cycle. The animals whose legs are drawn
+    // from the body itself, rather than from the pose's foot joints, have to
+    // give this distance back, or their legs skid along behind them.
+    let drift: Float = speed > 0 ? speed / max(0.2, gait) : 0
+    // The legs that are drawn from the body step, so the foot is planted for
+    // most of the cycle and reaches forward in the rest. The travel is given
+    // back as the cycle goes on, so the planted foot stays over the ground,
+    // and the foot jumps forward at the moment it lifts.
+    func stepBack(_ offset: Float) -> Float { drift * frac(phase + offset) }
+    // The pose already places the paw exactly where the foot has to be: the
+    // animator slides it back in the body's own frame by the distance the body
+    // covers, so that a planted foot stays put in the world. So the rig must
+    // not compensate a second time, or the leg gets pulled twice as far back
+    // as it should and ends up stretched behind the animal.
     func leg(_ root: V3, _ paw: V3, front: Bool) {
         let bend: Float = front ? -2 : 4
         let knee = simd_mix(root, paw, V3(repeating: 0.52)) + V3(bend, 0, 0)
@@ -166,7 +180,10 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         for (i, p) in [pose.chest + V3(0, 7, -6), pose.chest + V3(0, -7, -6),
                        pose.hip + V3(-6, 7, -6), pose.hip + V3(-6, -7, -6)].enumerated() {
             let spread: Float = i % 2 == 0 ? 1 : -1
-            P(p, 3.4, p + V3(2, spread * 7, -4), 2.4, i < 2 ? .foreleg : .hindleg, k: 2)
+            // The foot is planted and gives back the body's travel, so it
+            // stays over the ground while the body moves over it.
+            let back = stepBack(Float(i) * 0.25)
+            P(p, 3.4, p + V3(2 - back, spread * 7, -4), 2.4, i < 2 ? .foreleg : .hindleg, k: 2)
         }
     case .arachnid:
         // Eight jointed legs, four to a side, fanning outwards.
@@ -175,7 +192,11 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             let k = Float(i % 2)
             let root = pose.hip + V3(4 - k * 5, side * (hr * 0.62), 0 + k * 3)
             let knee = root + V3(-4 - k * 3, side * (11 + k * 4), -3)
-            let foot = root + V3(-9 - k * 4, side * (22 + k * 6), 1)
+            // The foot is planted and gives back the body's travel, so it
+            // stays over the ground while the body moves over it. The legs
+            // are spread out in phase, so they step in a ripple.
+            let back = stepBack(k * 0.5 + (side > 0 ? 0 : 0.25))
+            let foot = root + V3(-9 - k * 4 - back, side * (22 + k * 6), 1)
             P(root, 3.2, knee, 2.2, .foreleg, k: 2, t1: 0.5)
             P(knee, 2.2, foot, 1.2, .forelow, k: 1.5, t0: 0.5)
             if wantBones { bones.append([flat(root), flat(knee), flat(foot)]) }
@@ -186,7 +207,10 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             let side: Float = i < 2 ? 1 : -1
             let k = Float(i % 2)
             let root = pose.hip + V3(2 - k * 3, side * (hr * 0.55), -1)
-            let foot = root + V3(-4 - k * 2, side * (16 + k * 4), -2)
+            // The foot is planted and gives back the body's travel, so it
+            // stays over the ground while the body moves over it.
+            let back = stepBack(k * 0.5 + (side > 0 ? 0 : 0.25))
+            let foot = root + V3(-4 - k * 2 - back, side * (16 + k * 4), -2)
             P(root, 2.6, foot, 1.4, .foreleg, k: 1.5)
         }
         // Two antennae.

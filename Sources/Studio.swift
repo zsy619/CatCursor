@@ -774,8 +774,19 @@ struct CursorSettings: View {
     @ObservedObject var model: Model
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
-            HStack { Text("尺寸").frame(width: 56, alignment: .leading); Slider(value: $model.size, in: 36...150) }
-            HStack { Text("透明度").frame(width: 56, alignment: .leading); Slider(value: $model.opacity, in: 0.3...1) }
+            HStack { Text("宠物尺寸").frame(width: 72, alignment: .leading); Slider(value: $model.size, in: 36...150) }
+            HStack { Text("宠物透明度").frame(width: 72, alignment: .leading); Slider(value: $model.opacity, in: 0.3...1) }
+            Divider()
+            Text("原始鼠标指针").font(.system(size: 12.5, weight: .bold))
+            HStack { Text("系统指针大小").frame(width: 72, alignment: .leading); Slider(value: $model.pointerSize, in: 1...2.65) }
+            HStack(spacing: 5) {
+                ForEach(SystemPointerSize.steps, id: \.value) { s in
+                    Button(s.label) { model.pointerSize = s.value }.buttonStyle(Pill(on: abs(model.pointerSize - s.value) < 0.02))
+                }
+            }
+            Toggle("跟随系统指针大小", isOn: $model.followSystemPointer)
+            Text("指针大小是 macOS 的系统设置，此处修改会同步到「系统设置 › 辅助功能 › 显示器」；关闭「隐藏系统默认箭头」后即可看到效果。")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
             Divider()
             Toggle("隐藏系统默认箭头", isOn: $model.hidePointer)
             Toggle("点击位置显示圆点", isOn: $model.showDot).disabled(!model.hidePointer)

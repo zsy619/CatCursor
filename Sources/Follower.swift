@@ -23,6 +23,17 @@ struct MouseSample {
 
 /// Decides what the cat does and where it stands. Position is the cat's feet, in screen points.
 final class Follower {
+    /// The fastest the pet can move, in body units per second.
+    ///
+    /// Beyond this the legs cannot keep up: the step rate would have to
+    /// exceed what a leg can do, and the animal would look like it is
+    /// vibrating rather than running. A real animal cannot outrun a flicked
+    /// mouse either, so the pet runs at its own top speed and closes the gap
+    /// over the next few frames.
+    ///
+    /// The animator turns this into a step rate, and the stride stays within
+    /// what the leg can reach, so the feet stay planted at this speed too.
+    static let maxTravelSpeed: CGFloat = 950
     let anim = Animator()
     var pos = CGPoint(x: 400, y: 400)
     var size: CGFloat = 1
@@ -50,6 +61,8 @@ final class Follower {
         if idle < wasIdle { nextStretch = .random(in: 12...17) }
         shrink += ((m.small ? 0.62 : 1) - shrink) * CGFloat(1 - exp(-12 * dt))
         let k = size * shrink, act = anim.act
+        // The furthest the pet may travel in one frame, in screen points.
+        let maxStep = CGFloat(Self.maxTravelSpeed) * k * CGFloat(dt)
 
         // Shake: several quick left-right reversals. Speed tells petting from shaking.
         if abs(dx) > 0.35 {
@@ -90,8 +103,12 @@ final class Follower {
             let goal = CGPoint(x: patrolX, y: ledge.y)
             let ex = goal.x - pos.x, ey = goal.y - pos.y, err = hypot(ex, ey)
             let f = CGFloat(1 - exp(-8.5 * dt))
-            pos.x += ex * f; pos.y += ey * f
-            let speed = err * f / CGFloat(dt)
+            // The pet has a top speed, so the step it takes in one frame is
+            // limited. A mouse can be flicked across the screen much faster
+            // than an animal can run, and the pet has to run to catch up.
+            let step = min(err * f, maxStep)
+            if err > 0.001 { pos.x += ex / err * step; pos.y += ey / err * step }
+            let speed = step / CGFloat(dt)
             let unit = speed / max(0.1, k)
             gap = hypot(m.p.x - pos.x, m.p.y - pos.y)
 
@@ -140,8 +157,15 @@ final class Follower {
         var speed: CGFloat = 0
         if !locked || dist > 260 {
             let f = CGFloat(1 - exp(-(m.left ? 22.0 : 12.0) * dt))
-            pos.x += ex * f; pos.y += ey * f
-            speed = err * f / CGFloat(dt)
+            // The pet has a top speed. A mouse can be flicked across the
+            // screen far faster than an animal can run, and if the pet tried
+            // to match it the legs would have to cycle faster than they can,
+            // which reads as a vibration rather than a run. So the pet runs at
+            // its own top speed and catches up over the next few frames, and
+            // the animation speed is the real speed, so the feet stay planted.
+            let step = min(err * f, maxStep)
+            if err > 0.001 { pos.x += ex / err * step; pos.y += ey / err * step }
+            speed = step / CGFloat(dt)
         }
         let unit = speed / k
         let push = (Double(unit) - velocity) * (1 - exp(-9 * dt)); velocity += push
@@ -180,6 +204,16 @@ final class Follower {
         else { anim.play(.idle) }
 
         anim.gait = anim.act == .run ? Float(min(3.4, max(2, unit / 120))) : Float(min(2.6, max(1.1, unit / 55)))
+        // The body speed lets the feet plant where the body actually arrives,
+        // which is what stops the feet skating across the ground.
+        //
+        // The speed is capped at what the legs can actually express. A mouse
+        // can be flicked across the screen far faster than an animal can run,
+        // and if the animation believed the real number the step rate would
+        // run away and the legs would turn into a blur. Capping it means a
+        // fast flick looks like a fast sprint instead of a vibration, and the
+        // pet still catches up because the follower keeps closing the gap.
+        anim.speed = Float(min(unit, Follower.maxTravelSpeed))
         if m.scroll != 0 { anim.rollSpeed = max(4, min(16, Float(abs(m.scroll)) * 1.1 + 4)) * (m.scroll > 0 ? -1 : 1) }
         anim.step(Float(dt))
     }

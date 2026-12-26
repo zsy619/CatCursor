@@ -13,6 +13,11 @@ struct Prim {               // one rounded bone, already projected to the screen
     var up: SIMD4<Float>    // "back of the cat" direction in view space, w = blend softness
     var info: SIMD4<Float>  // part, t0, t1, which ear (1 or -1)
     var bb: SIMD4<Float>    // screen-space bounds x0,y0,x1,y1, used to reject pixels early
+    /// How high the lower end of the bone is above the ground, in world units.
+    /// The ground is a plane, so this is the only honest way to ask whether
+    /// a foot is touching it: on the screen the near feet are lower than the
+    /// far ones.
+    var ground: Float = 0
 }
 struct Uniforms {
     var view = SIMD4<Float>()       // px per unit, height px, prim count, time
@@ -39,7 +44,7 @@ struct RigFrame {
 
 func projectGround(_ x: Float, _ y: Float) -> V2 { V2(x, y * camS) }
 
-func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spinner: Float, time: Float, shadow: Float = 1, bones: Bool = false) -> RigFrame {
+func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spinner: Float, time: Float, shadow: Float = 1, bones: Bool = false, speed: Float = 0, gait: Float = 1.3, phase: Float = 0) -> RigFrame {
     var out = RigFrame()
     // The bone chains are only needed for the "Show Bones" overlay, so they are not
     // computed at all in the normal render path.
@@ -80,7 +85,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         let g = k + 2.5
         let x0 = min(pa.x, pb.x) - max(ra, rb) - g, x1 = max(pa.x, pb.x) + max(ra, rb) + g
         let y0 = min(pa.y, pb.y) - max(ra, rb) - g, y1 = max(pa.y, pb.y) + max(ra, rb) + g
-        out.prims.append(Prim(a: SIMD4(pa, ra), b: SIMD4(pb, rb), sh: SIMD4(ga.x, ga.y, gb.x, gb.y), up: SIMD4(u, k), info: SIMD4(part.rawValue, t0, t1, side), bb: SIMD4(x0, y0, x1, y1)))
+        out.prims.append(Prim(a: SIMD4(pa, ra), b: SIMD4(pb, rb), sh: SIMD4(ga.x, ga.y, gb.x, gb.y), up: SIMD4(u, k), info: SIMD4(part.rawValue, t0, t1, side), bb: SIMD4(x0, y0, x1, y1), ground: min(wa.z, wb.z)))
     }
 
     // Torso
@@ -101,7 +106,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     if !s.animal.isBespoke {
         let prof = s.animal.profile
         let bones = buildProfileBody(pose: pose, s: s, prof: prof, world: world, proj: proj, ground: ground, flat: flat,
-                                    viewDir: viewDir, add: add, wantBones: out.wantBones)
+                                    viewDir: viewDir, add: add, wantBones: out.wantBones, speed: speed, gait: gait, phase: phase)
         if out.wantBones { out.bones.append(contentsOf: bones) }
         finishRig(out: &out, pose: pose, s: s, proj: proj, flat: flat, world: world, H: H, F: F, L: L, U: U, R: nil,
                   viewDir: viewDir, eyes: eyes, spinner: spinner, time: time, shadow: shadow,
@@ -369,12 +374,18 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     }
     if s.animal.isCrab {
         // Eight jointed legs fan out sideways from the carapace, plus two eyestalks.
+        // The legs are drawn from the body rather than from the pose, so they
+        // step themselves: each one gives back the distance the body covers
+        // while it is planted, so it stays over the ground.
+        let drift: Float = speed > 0 ? speed / max(0.2, gait) : 0
         for i in 0..<4 {
             let side: Float = i < 2 ? 1 : -1
             let k = Float(i % 2)
             let root = pose.hip + V3(4 - k * 5, side * (hr * 0.62), 0 + k * 3)
             let knee = root + V3(-4 - k * 3, side * (11 + k * 4), -3)
-            let foot = root + V3(-9 - k * 4, side * (22 + k * 6), 1)
+            // The crab scuttles sideways, so the legs give back sideways travel.
+            let back = drift * frac(phase + k * 0.5 + (side > 0 ? 0 : 0.25))
+            let foot = root + V3(-9 - k * 4, side * (22 + k * 6) - back, 1)
             add(root, 3.6, knee, 2.4, .foreleg, k: 2, t1: 0.5)
             add(knee, 2.4, foot, 1.3, .forelow, k: 1.5, t0: 0.5)
             if out.wantBones { out.bones.append([flat(root), flat(knee), flat(foot)]) }

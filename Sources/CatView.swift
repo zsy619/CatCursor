@@ -52,7 +52,7 @@ final class CatView: NSView {
             a.catalogAspect = s.animal.profile.aspect
             a.catalogProfile = s.animal.profile
         }
-        let f = buildRig(a.pose, style: s, heading: a.heading + a.spin, eyes: a.eyes, spinner: a.act == .loading ? frac(a.time * 1.1) : -1, time: a.time, bones: bones && s.animal != .picture)
+        let f = buildRig(a.pose, style: s, heading: a.heading + a.spin, eyes: a.eyes, spinner: a.act == .loading ? frac(a.time * 1.1) : -1, time: a.time, bones: bones && s.animal != .picture, speed: a.speed, gait: a.gait, phase: a.phase)
         let pic = s.animal == .picture
         metal.isHidden = pic; sticker.isHidden = !pic; stickerShadow.isHidden = !pic
         if pic { drawSticker(a, s) } else { Renderer.shared.draw(f, in: metal) }
