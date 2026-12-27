@@ -586,8 +586,14 @@ struct WorkshopTab: View {
     @State private var confirmDelete: Style?
     /// The gallery search text.
     @State private var search = ""
+    /// The search text that is actually applied. The gallery is filtered with
+    /// this one, so a keystroke does not rebuild the whole grid at once: the
+    /// text settles first and the grid follows.
+    @State private var appliedSearch = ""
     /// The gallery group filter; nil means every group.
     @State private var group: AnimalGroup?
+    /// The pending search, so a new keystroke can replace the old wait.
+    @State private var searchTask: Task<Void, Never>?
 
     var body: some View {
         // The hosting view can propose an unbounded height. Without a measured
@@ -689,6 +695,16 @@ struct WorkshopTab: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 2)
             .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bgOver))
+            // The filter waits for the typing to settle, so a long name does
+            // not rebuild the whole gallery on every keystroke.
+            .onChange(of: search) { _, new in
+                searchTask?.cancel()
+                searchTask = Task {
+                    try? await Task.sleep(for: .milliseconds(140))
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run { appliedSearch = new }
+                }
+            }
 
             // Group filters wrap onto the next line, so the last chip is never
             // left half-visible in a horizontal scroller. 全部 stays first.
@@ -747,7 +763,7 @@ struct WorkshopTab: View {
 
     /// The gallery items after the search box and the group filter.
     private var filteredItems: [Style] {
-        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        let q = appliedSearch.trimmingCharacters(in: .whitespaces).lowercased()
         return galleryItems.filter { s in
             if let g = group, s.group != g { return false }
             guard !q.isEmpty else { return true }
