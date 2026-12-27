@@ -1629,6 +1629,11 @@ final class Animator {
             }
         case .slither:
             // An S-wave runs from the head down the body.
+            //
+            // The wave itself is drawn along the spine by the rig, so the
+            // pose only has to carry the head and the tail, which are the
+            // ends of that wave. They move together with it, so the head
+            // leads and the tail follows, and neither end is left behind.
             let a = sin(w * 2) * 5.5
             p.chest.y += a; p.head.y += a * 1.6; p.hip.y += a * 0.8
             p.headRoll = sin(w * 2 - 0.8) * 0.10

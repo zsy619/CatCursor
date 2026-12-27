@@ -60,7 +60,7 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             let t0 = Float(i) / Float(pts.count - 1), t1 = Float(i + 1) / Float(pts.count - 1)
             P(pts[i], mix(hr, cr, t0), pts[i + 1], mix(hr, cr, t1), .body, k: 4.5, up: dorsal, t0: t0, t1: t1)
         }
-    } else if prof.aspect == .serpent && prof.undulation > 0.5 {
+    } else if prof.aspect == .serpent && prof.undulation > 0 {
         // A snake's body is one long curve, and the wave runs along it from
         // the head back to the tail. Drawing it as a single straight capsule
         // gives a rigid tube, which is the one thing a snake never is.
@@ -360,6 +360,13 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         // Eight jointed legs, four to a side. They fan forward and back as
         // well as out, because a side-on camera squashes a purely sideways
         // spread and the legs otherwise collapse into one rear spike.
+        //
+        // A spider walks its legs in two alternating sets: the first, third,
+        // fifth and seventh legs step together, and the second, fourth, sixth
+        // and eighth step in the gaps between them. That is what keeps the
+        // body from tipping, and it is the reason a spider never falls over.
+        // The sets are offset by half a cycle, so at any moment half the legs
+        // are planted and half are swinging.
         for i in 0..<8 {
             let side: Float = i < 4 ? 1 : -1
             let k = Float(i % 4)
@@ -367,9 +374,15 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             let root = pose.chest + V3(8 - k * 5.4, side * (cr * 0.62), 0 + k * 0.6)
             let knee = root + V3(10 - k * 7.2, side * (16 + k * 3.2), lobster ? 4 : 9)
             // The foot is planted and gives back the body's travel, so it
-            // stays over the ground while the body moves over it. The legs
-            // are spread out in phase, so they step in a ripple.
-            let back = stepBack(k * 0.22 + (side > 0 ? 0 : 0.12))
+            // stays over the ground while the body moves over it. The two
+            // sets of legs are half a cycle apart, so one set is always
+            // holding the body up while the other reaches forward.
+            //
+            // The whole set steps together. The legs within a set are
+            // spread out along the body, so a ripple between them would
+            // tear the set apart and the body would start to wobble.
+            let set: Float = (i % 2 == 0) ? 0 : 0.5
+            let back = stepBack(set)
             let reach: Float = lobster ? 32 : 38
             let foot = root + V3(16 - k * 12.5 - back, side * (reach + k * 5.5), 1)
             P(root, lobster ? 3.4 : 4.2, knee, lobster ? 2.4 : 3.0, .foreleg, k: 1.5, t1: 0.5)
@@ -378,6 +391,12 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         }
     case .insect:
         // Six legs, three to a side.
+        //
+        // An insect walks on three legs at a time: the first, third and
+        // fifth form one triangle and the second, fourth and sixth form the
+        // other, and the two triangles are half a cycle apart. So the body
+        // is always held by three points, which is why an insect never
+        // wobbles.
         for i in 0..<6 {
             let side: Float = i < 3 ? 1 : -1
             let k = Float(i % 3)
@@ -385,14 +404,25 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             // The foot is planted and gives back the body's travel, so it
             // stays over the ground while the body moves over it. The legs
             // fan forward and back so they stay separate from a side view.
-            let back = stepBack(k * 0.28 + (side > 0 ? 0 : 0.14))
+            //
+            // The three legs of a triangle step together, and the two
+            // triangles are half a cycle apart.
+            let set: Float = (i % 2 == 0) ? 0 : 0.5
+            let back = stepBack(set)
             let foot = root + V3(16 - k * 14.0 - back, side * (30 + k * 5.5), 1)
-            P(root, 2.4, foot, 1.2, .foreleg, k: 1.0)
+            // The leg is drawn in two pieces with a knee between them, so it
+            // bends the way an insect's leg bends and the foot is the end
+            // of the lower bone.
+            let knee = root + V3(9 - k * 6.0, side * (16 + k * 3.0), 4)
+            P(root, 2.4, knee, 1.8, .foreleg, k: 1.4, t1: 0.5)
+            P(knee, 1.8, foot, 1.2, .forelow, k: 1.0, t0: 0.5)
         }
-        // Two antennae.
+        // Two antennae. They twitch, because an ant's antennae are always
+        // moving: they are how the animal feels its way.
         for side in [Float(1), -1] {
             let base = pose.chest + V3(5, side * 2.5, 4)
-            P(base, 1.3, base + V3(14, side * 5.0, 10), 0.5, .claw, k: 0.8, up: U)
+            let flick = sin(phase * 2 * .pi * 3 + (side > 0 ? 0 : 1.1)) * 1.8
+            P(base, 1.3, base + V3(14 + flick, side * 5.0, 10 + flick * 0.6), 0.5, .claw, k: 0.8, up: U)
         }
     case .cephalopod:
         // A rounded mantle with eight radiating arms.

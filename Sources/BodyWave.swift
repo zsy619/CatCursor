@@ -87,7 +87,7 @@ extension SpeciesProfile {
     /// stiff-backed and walks on its belly.
     var undulation: Float {
         switch aspect {
-        case .serpent: return extras.contains(.limbless) ? 1.0 : 0.0
+        case .serpent: return extras.contains(.limbless) ? 1.0 : 0.34
         case .fish: return extras.contains(.upright) ? 0 : 0.42
         case .cetacean: return 0.5
         default: return 0
