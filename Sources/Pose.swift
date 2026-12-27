@@ -1537,8 +1537,12 @@ final class Animator {
         // The gait decides the motion.
         switch catalogGait {
         case .walk:
-            p.fl += foot(phase, 8, 22); p.hr += foot(phase + 0.08, 7, 22)
-            p.fr += foot(phase + 0.5, 8, 22); p.hl += foot(phase + 0.58, 7, 22)
+            // The stride has to suit the animal's legs: a horse covers the
+            // ground in long strides and a mouse in short ones, so the reach
+            // is scaled by the length of the leg.
+            let reach: Float = 22 * (0.55 + 0.45 * legLen)
+            p.fl += foot(phase, 8, reach); p.hr += foot(phase + 0.08, 7, reach)
+            p.fr += foot(phase + 0.5, 8, reach); p.hl += foot(phase + 0.58, 7, reach)
             let bob = sin(w * 2) * 1.6
             p.hip.z += bob; p.chest.z -= bob * 0.6; p.head.z -= bob * 0.5
             p.head.x += sin(w * 2 + 0.6) * 0.9
@@ -1556,6 +1560,21 @@ final class Animator {
                 p.tailCurl = 0.15; p.tailWave = 0.14
             }
             p.squash = sin(w * 2 + 0.5) * 0.022
+        case .trot:
+            // A two-beat diagonal pace: the left front and the right hind
+            // move together, and the right front and the left hind move
+            // together. A horse trots this way, and it is what tells a
+            // horse from a cow at a glance.
+            let reach: Float = 24 * (0.55 + 0.45 * legLen)
+            p.fl += foot(phase, 6, reach); p.hr += foot(phase + 0.5, 6, reach)
+            p.fr += foot(phase + 0.5, 6, reach); p.hl += foot(phase, 6, reach)
+            // The trot bounces the body twice for every stride.
+            let bob = sin(w * 2) * 2.4
+            p.hip.z += bob; p.chest.z -= bob * 0.6; p.head.z -= bob * 0.5
+            p.head.x += sin(w * 2 + 0.6) * 1.2
+            p.hip.y = sin(w) * 0.6; p.chest.y = -sin(w) * 0.5
+            p.tailUp = 0.95 + sin(w * 2) * 0.06; p.tailSide = sin(w) * 0.24
+            p.tailCurl = 0.14; p.tailWave = 0.12; p.squash = sin(w * 2 + 0.5) * 0.02
         case .scamper:
             // Small, fast, jittery: many tiny steps and a quick body tremble.
             // The feet cycle faster than the body, so each one has to give

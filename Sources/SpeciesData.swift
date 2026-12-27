@@ -23,7 +23,7 @@ enum SpeciesData {
                                     bodyLen: 1.12, girth: 0.98, headSize: 0.95, tail: .puff, tailLen: 0.35,
                                     pattern: .points, group: .farm))
         add("horse", SpeciesProfile(aspect: .quadruped, head: .long, ears: .pointy, muzzle: .long,
-                                    legs: .hoofed, gait: .walk, extras: [.mane], neck: 1.85, legLen: 1.5,
+                                    legs: .hoofed, gait: .trot, extras: [.mane], neck: 1.85, legLen: 1.5,
                                     bodyLen: 1.3, girth: 1.02, headSize: 1.08, tail: .classic, tailLen: 1.55,
                                     pattern: .solid, group: .farm))
         add("goat", SpeciesProfile(aspect: .quadruped, head: .wedge, ears: .floppy, muzzle: .blunt,
@@ -35,7 +35,7 @@ enum SpeciesData {
                                        bodyLen: 1.05, girth: 1.0, headSize: 1.0, tail: .classic, tailLen: 0.9,
                                        pattern: .patches, group: .farm))
         add("donkey", SpeciesProfile(aspect: .quadruped, head: .long, ears: .long, muzzle: .long,
-                                     legs: .hoofed, gait: .walk, neck: 1.4, legLen: 1.25, bodyLen: 1.15,
+                                     legs: .hoofed, gait: .trot, neck: 1.4, legLen: 1.25, bodyLen: 1.15,
                                      girth: 0.95, headSize: 1.05, tail: .classic, tailLen: 0.8,
                                      pattern: .solid, group: .farm))
         add("llama", SpeciesProfile(aspect: .quadruped, head: .long, ears: .long, muzzle: .blunt,

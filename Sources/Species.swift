@@ -76,6 +76,7 @@ enum LegStyle: String {
 /// How a species moves.
 enum Gait: String {
     case walk      // a four-beat walking cycle
+    case trot      // a two-beat diagonal pace, like a horse
     case scamper   // very fast, small, jittery
     case waddle    // a side-to-side roll, like a bird
     case slither   // an undulating S-wave along the ground
