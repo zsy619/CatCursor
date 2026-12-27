@@ -49,8 +49,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
     float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
-    float nearBox = 1e3; int nearBoxIdx = 0;
-    float2 gy = float2(1, 2.1);
+    float nearBox = 1e3; int nearBoxIdx = 0;    float2 gy = float2(1, 2.1);
     for (int i = 0; i < n; i++) {
         constant Prim &q = pr[i];
         int part = int(q.info.x);
@@ -70,9 +69,15 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         // Screen-space bounds test. A pixel far outside a bone cannot change the silhouette
         // (the smooth-min blend reaches at most k units and the outline at most ~10),
         // so the whole primitive is skipped instead of running cone() on it.
+        //
+        // The test is done without the square root: the distance only has to
+        // be compared with a limit, so the squares are compared instead.
+        // That saves a square root for every primitive of every pixel, which
+        // is most of the work in the loop.
         float2 dd = max(q.bb.xy - p, p - q.bb.zw);
-        float boxDist = length(max(dd, 0.0));
-        if (boxDist > 14.0 + q.up.w) { if (boxDist < nearBox) { nearBox = boxDist; nearBoxIdx = i; } continue; }
+        float boxDist2 = dot(max(dd, 0.0), max(dd, 0.0));
+        float lim = 14.0 + q.up.w;
+        if (boxDist2 > lim * lim) { if (boxDist2 < nearBox) { nearBox = boxDist2; nearBoxIdx = i; } continue; }
 
         float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
         D = smin(D, d, q.up.w);
