@@ -96,8 +96,27 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
                 let rise = c + V3(1.5, 0, (h.z - c.z) * 0.72)
                 return simd_mix(rise, h, V3(repeating: u))
             }
-            let p0 = birdNeck ? birdPoint(t0) : simd_mix(c, h, V3(repeating: t0))
-            let p1 = birdNeck ? birdPoint(t1) : simd_mix(c, h, V3(repeating: t1))
+            // A swan carries its neck in an S: it rises from the shoulders,
+            // curves back over itself, and then reaches forward into the
+            // head. A goose's neck is a straight ramp, so the curve is only
+            // given to the birds whose neck really is an S.
+            let swan = prof.extras.contains(.flatBill) && neckLen > 2.0
+            func swanPoint(_ t: Float) -> V3 {
+                // The two bends of the S: the backward curve at the middle
+                // and the forward reach into the head.
+                let base = c + V3(2, 0, 0)
+                let bend = c + V3(-7, 0, (h.z - c.z) * 0.66)
+                if t < 0.6 {
+                    return simd_mix(base, bend, V3(repeating: t / 0.6))
+                }
+                return simd_mix(bend, h, V3(repeating: (t - 0.6) / 0.4))
+            }
+            func neckPoint(_ t: Float) -> V3 {
+                if swan { return swanPoint(t) }
+                return birdPoint(t)
+            }
+            let p0 = birdNeck ? neckPoint(t0) : simd_mix(c, h, V3(repeating: t0))
+            let p1 = birdNeck ? neckPoint(t1) : simd_mix(c, h, V3(repeating: t1))
             let r0 = birdNeck ? cr * (0.34 - 0.08 * t0) : cr * (0.85 - 0.12 * t0)
             let r1 = birdNeck ? cr * (0.34 - 0.08 * t1) : cr * (0.85 - 0.12 * t1)
             P(p0, max(r0, birdNeck ? 3.0 * hs : 5 * hs), p1, max(r1, birdNeck ? 2.6 * hs : 4.4 * hs), .neck, k: 4, up: dorsal, t0: t0, t1: t1)

@@ -1626,6 +1626,28 @@ final class Animator {
                 p.head.z += step * 4.0
                 p.head.x += step * 1.6
                 p.headPitch -= step * 0.12
+                if catalogProfile.extras.contains(.bentBill) {
+                    // A flamingo stands on one leg and tucks the other up
+                    // under its body, and it swaps the legs every so often.
+                    // This is the pose that tells a flamingo from every
+                    // other wading bird.
+                    //
+                    // A bird's legs come from the hind joints, so it is one
+                    // of those that is lifted, not one of the front ones.
+                    let swap = sin(time * 0.55) > 0
+                    // The standing leg stays on the ground and steps; the
+                    // tucked one is drawn up under the body, with its knee
+                    // folded, so it hangs clear of the ground.
+                    if swap {
+                        p.hr = V3(p.hr.x - 2, p.hr.y, p.hr.z + 30)
+                    } else {
+                        p.hl = V3(p.hl.x - 2, p.hl.y, p.hl.z + 30)
+                    }
+                    // The body leans a little over the standing leg, the
+                    // way a bird balances on one leg.
+                    p.hip.y += swap ? -1.6 : 1.6
+                    p.chest.y += swap ? 1.2 : -1.2
+                }
             }
         case .slither:
             // An S-wave runs from the head down the body.

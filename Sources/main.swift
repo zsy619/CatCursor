@@ -166,6 +166,7 @@ if args.contains("--framingcheck") { exit(FramingCheck.run() ? 0 : 1) }
 if args.contains("--anatomy") { exit(AnatomyCheck.check() ? 0 : 1) }
 if args.contains("--undulate") { exit(UndulateCheck.check() ? 0 : 1) }
 if args.contains("--multileg") { exit(MultiLegCheck.check() ? 0 : 1) }
+if args.contains("--stance") { exit(StanceCheck.check() ? 0 : 1) }
 if let i = args.firstIndex(of: "--bench"), args.count > i + 1 {
     exit(RenderBench.run(Int(args[i + 1]) ?? 40) ? 0 : 1)
 }
