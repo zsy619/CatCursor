@@ -47,6 +47,10 @@ enum AnatomyCheck {
         var height = 0.0
         /// How many legs the species really has.
         var legCount = 0
+        /// The radius of the head the shader draws the face in.
+        var faceRadius = 0.0
+        /// The radius of the head the rig actually drew.
+        var headRadius = 0.0
         /// The head's height against the trunk's length.
         var headToBody = 0.0
         /// The neck's length against the whole height.
@@ -97,6 +101,10 @@ enum AnatomyCheck {
         var m = Measurement()
         m.id = s.id
         m.aspect = s.animal.profile.aspect
+        // The frame the shader draws the face in has to be the size of the
+        // head the rig actually drew, or the eyes and the muzzle land in
+        // the wrong place on the face.
+        m.faceRadius = Double(f.u.headC.w)
 
         // Every measurement comes from the rig's own part tags, so the head
         // is the head and the trunk is the trunk, with no guessing.
@@ -114,6 +122,7 @@ enum AnatomyCheck {
             case .head:
                 headR = max(headR, r)
                 headZ = (wa.z + wb.z) * 0.5
+                m.headRadius = Double(r)
                 // The head is a disc, so the top of the animal is the top of
                 // the disc and not the top of its axis.
                 topZ = max(topZ, headZ + headR)
@@ -314,6 +323,17 @@ enum AnatomyCheck {
             if let want = wantedNeck[s.id], m.neckToHeight < want * 0.5 {
                 problems.append(String(format: "%@: the neck is %.2f of the height, it should be about %.2f",
                                         s.id, m.neckToHeight, want))
+            }
+            // The face is drawn in a frame around the head, and the frame
+            // has to be the size of the head the rig drew. If it is not,
+            // the eyes and the muzzle sit in the wrong place, which is
+            // obvious on a big-headed animal and invisible on a small one.
+            if m.headRadius > 0, m.faceRadius > 0 {
+                let err = abs(m.faceRadius - m.headRadius) / m.headRadius
+                if err > 0.12 {
+                    problems.append(String(format: "%@: the face is drawn in a frame of %.1f but the head is %.1f",
+                                            s.id, m.faceRadius, m.headRadius))
+                }
             }
         }
 

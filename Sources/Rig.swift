@@ -128,7 +128,13 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         let bones = buildProfileBody(pose: pose, s: s, prof: prof, world: world, proj: proj, ground: ground, flat: flat,
                                     viewDir: viewDir, add: add, wantBones: out.wantBones, speed: speed, gait: gait, phase: phase)
         if out.wantBones { out.bones.append(contentsOf: bones) }
-        finishRig(out: &out, pose: pose, s: s, proj: proj, flat: flat, world: world, H: H, F: F, L: L, U: U, R: nil,
+        // The face is drawn by the shader in the head's own frame, and the
+        // shader needs to know how big that head really is. A catalogue
+        // animal's head is scaled by its profile, so the frame has to use
+        // the profile's size and not the generic one, or the eyes and the
+        // muzzle of every catalogue animal are drawn at the wrong size.
+        finishRig(out: &out, pose: pose, s: s, proj: proj, flat: flat, world: world, H: H, F: F, L: L, U: U,
+                  R: prof.headRadiusBase * s.head * prof.headSize * 1.1,
                   viewDir: viewDir, eyes: eyes, spinner: spinner, time: time, shadow: shadow,
                   tailKind: s.resolvedTail, crest: s.resolvedCrest, neckEnd: neckEnd, tailBones: nil)
         return out

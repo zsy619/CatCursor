@@ -278,6 +278,15 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         if (part == 14) col *= mix(.86, 1.08, T);                               // plates lighter toward the rim
         if (part == 15) col = mix(u.acc.rgb, u.fur2.rgb, .18 * (1 - T)) * shadeK;
         if (part == 13 || part == 16) col = mix(col, float3(1, .98, .92), smoothstep(.7, 1.0, T) * .35);
+        if (part == 16) {
+            // A horn or a tusk is keratin, not fur. It is cream at the tip
+            // and warmer and darker at the base, and it has a hard shine
+            // that fur does not have.
+            col = mix(u.acc.rgb, float3(1.0, .97, .89), smoothstep(.1, .85, T));
+            // The hard, narrow highlight along the length of the horn.
+            float gloss = pow(clamp(nrm.y * .5 + .5, 0.0, 1.0), 8.0);
+            col = mix(col, float3(1.0, .99, .95), gloss * .45);
+        }
     } else if (part == 10) col = u.acc.rgb * mix(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
     else if (part == 11) col = float3(.985, .98, .96) * mix(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
     else if (part == 18) col = u.acc.rgb * mix(.86, 1.08, clamp(nrm.y * .5 + .6, 0.0, 1.0));   // comb
@@ -325,6 +334,25 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
 
     // Gently darker towards the ground, which gives light coats some volume
     col *= mix(float3(.945, .925, .90), float3(1), smoothstep(-3.0, -.6, (p.y - u.headC.y) / u.headC.w));
+
+    // The soft sheen of a coat.
+    //
+    // Fur does not shine the way a hard surface does, but it does catch the
+    // light along the top of the body, and a flat coat looks like painted
+    // card. The sheen is a broad band that follows the curve of the body,
+    // and it is strongest where the light would fall, which is the top.
+    //
+    // It is only applied to the parts that are fur, so a horn's gloss and a
+    // shell's scutes are not washed over by it.
+    if (part <= 9 || part == 12 || part == 17) {
+        // The band sits on the upper curve of the body, and it widens
+        // towards the front, where the animal catches the most light.
+        float band = smoothstep(0.25, 0.95, dorsal) * (0.55 + 0.45 * clamp(vF.z, 0.0, 1.0));
+        // The sheen is a little warmer than the coat, because light that
+        // comes through the hair is scattered by the skin underneath.
+        float3 sheen = mix(col, u.fur.rgb * 1.06 + float3(.03, .025, .015), 0.55);
+        col = mix(col, sheen, band * .28);
+    }
 
     // Soft crease where the head or a leg overlaps the body
     if (!isHead && part != 8 && part < 10 && headZ > best && dh > 0) col = mix(col, u.line.rgb, cover(abs(dh - .5) - .3, aa) * .85 * smoothstep(.12, .4, vF.z) * smoothstep(-.35, .75, dot(normalize(p - u.headC.xy), normalize(float2(-vF.x, -.45)))));
