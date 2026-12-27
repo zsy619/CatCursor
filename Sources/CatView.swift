@@ -34,6 +34,14 @@ final class CatView: NSView {
         guard bounds.width > 4 else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
         arrange()
+        // The frame is drawn inside a guard, so a fault in the rig or in
+        // the renderer skips one frame instead of taking the app down.
+        Safety.guarded {
+            renderFrame(a, s, bones: bones)
+        }
+    }
+
+    private func renderFrame(_ a: Animator, _ s: Style, bones: Bool) {
         a.isFish = s.animal.isFish
         a.isShark = s.animal.isShark
         a.isDolphin = s.animal == .dolphin

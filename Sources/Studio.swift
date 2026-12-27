@@ -733,7 +733,24 @@ struct WorkshopTab: View {
             // and the whole set can be scanned at a glance.
             let items = filteredItems
             if items.isEmpty {
-                Text("没有匹配「\(search)」的角色").font(.system(size: 13)).foregroundStyle(TG.secondary).padding(.vertical, 12)
+                // An empty gallery has to say why it is empty and offer the
+                // way out, or the user is left staring at a blank box.
+                VStack(spacing: 6) {
+                    Image(systemName: appliedSearch.isEmpty ? "pawprint" : "magnifyingglass")
+                        .font(.system(size: 20)).foregroundStyle(TG.secondary)
+                    Text(appliedSearch.isEmpty
+                         ? "这个分组里还没有角色"
+                         : "没有匹配「\(appliedSearch)」的角色")
+                        .font(.system(size: 13)).foregroundStyle(TG.text)
+                    // The way out is one click, so a search that finds
+                    // nothing does not have to be undone by hand.
+                    if !appliedSearch.isEmpty {
+                        Button("清除搜索") { search = "" }.buttonStyle(Pill())
+                    } else if group != nil {
+                        Button("看全部角色") { group = nil }.buttonStyle(Pill())
+                    }
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 14)
             } else {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {

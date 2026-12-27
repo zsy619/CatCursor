@@ -17,6 +17,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         model.onToggle = { [weak self] on in on ? self?.overlay.start() : self?.overlay.stop() }
         model.onStyle = { [weak self] in self?.refreshIcons() }
         refreshIcons(); registerHotKey(); buildMainMenu()
+        // Anything that is not caught anywhere else is caught here, so the
+        // pet and its control centre survive a fault.
+        Safety.installGlobalHandler()
+        // The sounds are loaded in the background, so the very first click
+        // does not have to wait for a file to be decoded.
+        Sounds.preload()
         Thumbs.prewarm()
         if CommandLine.arguments.contains("--selftest") { SelfTest.run(overlay, model); return }
         if model.enabled { overlay.start() }

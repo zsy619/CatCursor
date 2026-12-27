@@ -20,6 +20,22 @@ final class Sounds {
     private let queue = DispatchQueue(label: "sounds", qos: .userInteractive)
     private var players: [String: [AVAudioPlayer]] = [:]
 
+    /// Loads the sounds before they are needed.
+    ///
+    /// The first time a sound plays, the file has to be read from the bundle
+    /// and decoded, and that takes long enough to be heard as a delay on
+    /// the very first click. So the sounds are loaded when the app starts,
+    /// on a background queue, and by the time the pet reacts the player is
+    /// ready.
+    ///
+    /// A sound that cannot be loaded is simply left out: the pet still
+    /// works, it just makes no noise.
+    static func preload() {
+        Sounds.shared.queue.async {
+            for n in Self.names { _ = Sounds.shared.start(n, 0) }
+        }
+    }
+
     func play(_ a: Act, _ animal: Animal, volume: Double) {
         let clamped = max(0, min(1, volume))
         guard clamped > 0.001, let n = Self.name(a, animal) else { return }

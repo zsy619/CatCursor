@@ -48,7 +48,15 @@ enum PointerSizeCheck {
         // preference and the size the window server is drawing.
         SystemPointerSize.apply(original)
         let restored = SystemPointerSize.current
-        let restoredScale = SystemPointerSize.liveScale
+        // The window server draws the cursor at its own pace, so the live
+        // scale is read again after it has had a moment to catch up.
+        // Without the wait the check fails at random, which teaches the
+        // reader to ignore it.
+        var restoredScale = SystemPointerSize.liveScale
+        for _ in 0..<20 where abs(restoredScale - originalScale) >= 0.02 {
+            usleep(25_000)
+            restoredScale = SystemPointerSize.liveScale
+        }
         let ok = abs(restored - original) < 0.001 && abs(restoredScale - originalScale) < 0.02
         print("restore \(original) -> stored \(restored) scale \(restoredScale) \(ok ? "OK" : "MISMATCH")")
         if !ok { failures.append("restore: wanted \(original) / \(originalScale), got \(restored) / \(restoredScale)") }
