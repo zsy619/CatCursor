@@ -74,7 +74,7 @@ final class Model: ObservableObject {
         // The pointer size lives in the system preferences, so the starting
         // value is whatever the system is already using.
         followSystemPointer = d.bool(forKey: "followSystemPointer")
-        pointerSize = SystemPointerSize.current
+        pointerSize = SystemPointerSize.liveScale
         ready = true
         if let x = try? Data(contentsOf: file) {
             if let l = try? JSONDecoder().decode([Style].self, from: x) { custom = l }

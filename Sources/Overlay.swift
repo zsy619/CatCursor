@@ -154,6 +154,9 @@ final class Overlay: NSObject {
     private var arrowSig = "", glyphSig = ""
     /// The pointer size the click dot was last drawn for.
     private var dotScale: Float = 0
+    /// Side length of the click-dot window. It grows with the pointer so a
+    /// scaled hand or I-beam still fits around the hotspot.
+    private var pointerSide: CGFloat = 96
     let yarn = Yarn()
     var script: ((Double) -> MouseSample?)?
     private var scriptT = 0.0
@@ -224,13 +227,25 @@ final class Overlay: NSObject {
     /// pointer the system would draw.
     private func applyDotSize() {
         let s = CGFloat(SystemPointerSize.size)
+        fitPointerWindow(scale: s)
         let d = max(4, 9 * s)
+        let mid = pointerSide / 2
         CATransaction.begin(); CATransaction.setDisableActions(true)
         dot.bounds = CGRect(x: 0, y: 0, width: d, height: d)
         dot.cornerRadius = d / 2
         dot.borderWidth = max(1, 1.5 * s)
-        dot.position = CGPoint(x: 48, y: 48)
+        dot.position = CGPoint(x: mid, y: mid)
         CATransaction.commit()
+    }
+
+    /// Grows the pointer window with the cursor scale. A 32 pt hand at 10×
+    /// does not fit in the original 96 pt window.
+    private func fitPointerWindow(scale: CGFloat) {
+        let side = max(96, ceil(48 * max(scale, 1)) * 2)
+        guard abs(side - pointerSide) > 0.5 else { return }
+        pointerSide = side
+        dotWin.setContentSize(CGSize(width: side, height: side))
+        dotWin.contentView?.setFrameSize(CGSize(width: side, height: side))
     }
 
     private func slowPoll() {
@@ -254,7 +269,7 @@ final class Overlay: NSObject {
         // When the pet follows the system, the system pointer size is the
         // source of truth, so it is read on every poll.
         if model.followSystemPointer {
-            let sys = SystemPointerSize.current
+            let sys = SystemPointerSize.liveScale
             if abs(sys - model.pointerSize) > 0.01 {
                 model.pointerSize = sys
             }
@@ -264,19 +279,30 @@ final class Overlay: NSObject {
         if abs(SystemPointerSize.size - dotScale) > 0.01 {
             dotScale = SystemPointerSize.size
             applyDotSize()
+            // The hand and I-beam images stay at their standard size. The
+            // window server scales the real cursor, but this overlay draws
+            // those images itself, so a size change has to redraw them.
+            glyphSig = ""
         }
         keepPointerOnTop()
         pointerCovered = OverlayCover.covers(dotWindow: dotWin.windowNumber)
         if model.showDot, let c = NSCursor.currentSystem {
-            let sig = Self.signature(c)
+            let scale = CGFloat(SystemPointerSize.size)
+            let sig = Self.signature(c) + "|\(scale)"
             if sig != glyphSig {
                 glyphSig = sig
                 CATransaction.begin(); CATransaction.setDisableActions(true)
-                if sig == arrowSig { glyph.isHidden = true; dot.isHidden = false }
+                if Self.signature(c) == arrowSig { glyph.isHidden = true; dot.isHidden = false }
                 else {
                     var r = CGRect(origin: .zero, size: c.image.size)
                     glyph.contents = c.image.cgImage(forProposedRect: &r, context: nil, hints: [.ctm: NSAffineTransform(transform: AffineTransform(scale: 2))])
-                    glyph.frame = CGRect(x: 48 - c.hotSpot.x, y: 48 - (c.image.size.height - c.hotSpot.y), width: c.image.size.width, height: c.image.size.height)
+                    fitPointerWindow(scale: scale)
+                    let mid = pointerSide / 2
+                    let w = c.image.size.width * scale, h = c.image.size.height * scale
+                    // The hotspot is measured from the top of the image, and the
+                    // layer is placed so that point stays on the real pointer.
+                    glyph.frame = CGRect(x: mid - c.hotSpot.x * scale, y: mid - (c.image.size.height - c.hotSpot.y) * scale, width: w, height: h)
+                    glyph.contentsGravity = .resize
                     glyph.isHidden = false; dot.isHidden = true
                 }
                 CATransaction.commit()
@@ -316,7 +342,8 @@ final class Overlay: NSObject {
 
         let showDot = model.showDot && model.hidePointer && !typingHidden && !pointerCovered
         dotWin.alphaValue = showDot ? 1 : 0
-        dotWin.setFrameOrigin(CGPoint(x: m.p.x - 48, y: m.p.y - 48))
+        let mid = pointerSide / 2
+        dotWin.setFrameOrigin(CGPoint(x: m.p.x - mid, y: m.p.y - mid))
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
 
         // Keep active rendering locked at native refresh (60fps on 60Hz, 120fps on ProMotion) without

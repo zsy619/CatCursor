@@ -39,9 +39,9 @@ enum SystemPointerSize {
         return f > 0 ? clamp(f) : standard
     }
 
-    /// The pointer size the user last chose, which is what the slider shows.
-    /// The system value is the one that matters, so it is read live.
-    static var size: Float { current }
+    /// The size the pointer is drawn at. The live cursor scale is what the
+    /// window server uses; the stored preference can lag behind it.
+    static var size: Float { liveScale }
 
     private typealias Conn = @convention(c) () -> Int32
     private typealias GetScale = @convention(c) (Int32, UnsafeMutablePointer<Float>) -> Int32
@@ -78,7 +78,7 @@ enum SystemPointerSize {
     /// drag ends.
     static func preview(_ value: Float) {
         let v = clamp(value)
-        UserDefaults(suiteName: domain)?.set(NSNumber(value: Double(v)), forKey: key)
+        writePreference(v)
         setLiveScale(v)
     }
 
@@ -88,11 +88,19 @@ enum SystemPointerSize {
     /// the size actually drawn, and it accepts the full 0.5...10 range.
     static func apply(_ value: Float) {
         let v = clamp(value)
-        guard let d = UserDefaults(suiteName: domain) else { return }
-        d.set(NSNumber(value: Double(v)), forKey: key)
-        d.synchronize()
+        writePreference(v)
         setLiveScale(v)
         reload()
+    }
+
+    /// Writes the size where macOS stores pointer settings.
+    /// This domain is host-wide, so a plain app defaults write can leave the
+    /// old value in place while the live cursor scale has already changed.
+    private static func writePreference(_ value: Float) {
+        let number = NSNumber(value: Double(value))
+        CFPreferencesSetValue(key as CFString, number, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSynchronize(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        UserDefaults(suiteName: domain)?.set(number, forKey: key)
     }
 
     /// Asks the window server to draw the pointer at `value`.
