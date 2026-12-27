@@ -221,6 +221,13 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
     // covers, so that a planted foot stays put in the world. So the rig must
     // not compensate a second time, or the leg gets pulled twice as far back
     // as it should and ends up stretched behind the animal.
+    //
+    // The way the leg is bent is what tells a cat from a dog. A cat is a
+    // digitigrade animal: it walks on its toes with the heel lifted, so the
+    // ankle folds backwards and the long bone is set at an angle. A dog is a
+    // plantigrade animal: it walks on the whole of its foot, so the leg comes
+    // straight down and the foot lies flat. A hoofed animal has a single
+    // hard hoof at the end of a straight leg.
     func leg(_ root: V3, _ paw: V3, front: Bool) {
         let bend: Float = front ? -2 : 4
         let knee = simd_mix(root, paw, V3(repeating: 0.52)) + V3(bend, 0, 0)
@@ -233,10 +240,27 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         let r: Float = kangarooHind ? 10.6 : (kangarooFore ? 3.4 : (moleFore ? 10.4 : (slothFore ? 7.2 : (prof.legs == .hoofed ? 3.6 : (prof.legs == .tiny ? 4.6 : 7.6))))) * thick
         let r2: Float = kangarooHind ? 7.4 : (kangarooFore ? 2.4 : (moleFore ? 8.6 : (slothFore ? 5.0 : (prof.legs == .hoofed ? 2.4 : (prof.legs == .tiny ? 3.4 : 5.6))))) * thick
         if prof.legs == .hoofed {
+            // A hoofed animal's leg is straight, and the hoof is a single
+            // wedge at the bottom of it.
             P(root, r, knee, r2, front ? .foreleg : .hindleg, k: 3, t1: 0.5)
             P(knee, r2, paw, r2 * 0.8, front ? .forelow : .hindlow, k: 2, t0: 0.5)
             P(paw, r2 * 1.2, foot, r2 * 1.1, .hoof, k: 1.2)
+        } else if prof.legs == .digitigrade {
+            // A digitigrade animal walks on its toes. The heel is lifted and
+            // set behind the ankle, so the leg is a zigzag rather than a
+            // post: the upper bone comes down and forwards, the lower bone
+            // goes down and backwards to the heel, and the foot is the
+            // short flat piece that stands on the ground.
+            let ankle = simd_mix(root, paw, V3(repeating: 0.62)) + V3(bend * 1.6, 0, 0)
+            let heel = paw + V3(-4.5, 0, 2.0)
+            P(root, r, ankle, r2 * 1.05, front ? .foreleg : .hindleg, k: 6, t1: 0.5)
+            P(ankle, r2 * 1.05, heel, r2 * 0.78, front ? .forelow : .hindlow, k: 4, t0: 0.5)
+            // The foot is short and flat, because only the toes touch the
+            // ground.
+            P(heel, r2 * 0.8, foot, r2 * 0.72, .paw, k: 2)
         } else {
+            // A plantigrade animal walks on the whole of its foot, so the leg
+            // comes straight down and the foot lies flat on the ground.
             P(root, r, knee, r2, front ? .foreleg : .hindleg, k: 6, t1: 0.5)
             P(knee, r2, paw, r2 * 0.9, front ? .forelow : .hindlow, k: 4, t0: 0.5)
             P(paw, moleFore ? r2 * 1.45 : (slothFore ? r2 * 1.15 : r2 * 0.9), foot, moleFore ? r2 * 1.3 : (slothFore ? r2 * 1.05 : r2 * 0.9), .paw, k: 2)

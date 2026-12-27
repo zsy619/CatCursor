@@ -81,11 +81,11 @@ enum SpeciesData {
                                    legLen: 1.15, bodyLen: 1.25, girth: 1.18, headSize: 1.18,
                                    tail: .classic, tailLen: 1.35, pattern: .solid, group: .wild))
         add("tiger", SpeciesProfile(aspect: .quadruped, head: .round, ears: .round, muzzle: .soft,
-                                    legs: .plantigrade, gait: .walk, extras: [.ruff], neck: 1.0,
+                                    legs: .digitigrade, gait: .walk, extras: [.ruff], neck: 1.0,
                                     legLen: 1.15, bodyLen: 1.25, girth: 1.15, headSize: 1.1,
                                     tail: .classic, tailLen: 1.3, pattern: .tabby, group: .wild))
         add("leopard", SpeciesProfile(aspect: .quadruped, head: .round, ears: .round, muzzle: .soft,
-                                      legs: .plantigrade, gait: .walk, neck: 1.0, legLen: 1.05,
+                                      legs: .digitigrade, gait: .walk, neck: 1.0, legLen: 1.05,
                                       bodyLen: 1.15, girth: 1.0, headSize: 1.05, tail: .classic, tailLen: 1.2,
                                       pattern: .spots, group: .wild))
         add("wolf", SpeciesProfile(aspect: .quadruped, head: .wedge, ears: .pointy, muzzle: .long,
@@ -115,7 +115,7 @@ enum SpeciesData {
 
         // MARK: Tiny companions
         add("mouse", SpeciesProfile(aspect: .quadruped, head: .round, ears: .bigEars, muzzle: .blunt,
-                                    legs: .tiny, gait: .scamper, neck: 0.8, legLen: 0.55, bodyLen: 0.85,
+                                    legs: .digitigrade, gait: .scamper, neck: 0.8, legLen: 0.55, bodyLen: 0.85,
                                     girth: 0.85, headSize: 1.05, tail: .classic, tailLen: 1.2,
                                     pattern: .solid, group: .small))
         add("hamster", SpeciesProfile(aspect: .quadruped, head: .round, ears: .round, muzzle: .blunt,
