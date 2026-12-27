@@ -26,7 +26,7 @@ struct Uniforms {
     var bbox = SIMD4<Float>()       // union screen bounds x0,y0,x1,y1
     var viewport = SIMD4<Float>()    // visible area in canvas units (w, h, 0, 0)
 }
-enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, spike, plate, frill, horn, fin, comb, beak, wattle, plume, shell, leaf, claw, snout, hoof }
+enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, spike, plate, frill, horn, fin, comb, beak, wattle, plume, shell, leaf, claw, snout, hoof, birdLeg }
 
 struct RigFrame {
     var prims: [Prim] = []

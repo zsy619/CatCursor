@@ -311,6 +311,10 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         col = mix(col, u.fur.rgb * .55, nostril * smoothstep(.35, .75, f));
     } else if (part == 26) {                                                                           // giraffe hooves
         col = u.acc.rgb * mix(.80, 1.02, clamp(nrm.y * .5 + .6, 0.0, 1.0));
+    } else if (part == 27) {                                                                        // a bird's legs and feet
+        // The legs are scaly and the feet are the same colour as the leg, so
+        // a duck does not have a bill-coloured leg.
+        col = u.acc.rgb * mix(.86, 1.06, clamp(nrm.y * .5 + .6, 0.0, 1.0));
     }
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * mix(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
 

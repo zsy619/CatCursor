@@ -169,7 +169,7 @@ enum SpeciesData {
                                      bodyLen: 1.0, girth: 1.02, headSize: 1.05, tail: .classic,
                                      tailLen: 0.85, pattern: .solid, group: .birds))
         add("ostrich", SpeciesProfile(aspect: .bird, head: .round, ears: .tiny, muzzle: .beak,
-                                      legs: .plantigrade, gait: .waddle, neck: 2.5, legLen: 1.95,
+                                      legs: .plantigrade, gait: .waddle, extras: [.twoToes], neck: 2.5, legLen: 1.95,
                                       bodyLen: 1.1, girth: 1.18, headSize: 0.8, tail: .classic,
                                       tailLen: 0.7, pattern: .solid, group: .birds))
         add("kiwi", SpeciesProfile(aspect: .bird, head: .round, ears: .none, muzzle: .beak,

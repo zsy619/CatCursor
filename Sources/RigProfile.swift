@@ -254,18 +254,37 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         leg(pose.hip + V3(-1, 7, -3), hl, front: false)
         leg(pose.hip + V3(-1, -7, -3), hr2, front: false)
     case .bird:
-        // Two slender legs with three forward toes and one back toe.
+        // Two slender legs. A bird's leg bends backwards at the ankle, so
+        // the shape is drawn as two pieces with the joint behind the line of
+        // the body, rather than as one straight post.
         for (side, paw) in [(Float(1), pose.hl), (Float(-1), pose.hr)] {
             let root = pose.hip + V3(2, side * 5.5, -6)
-            let ankle = V3(paw.x - 1, paw.y, paw.z + 3.5)
-            P(root, 3.6, ankle, 2.3, .beak, k: 2)
-            P(ankle, 2.3, V3(paw.x, paw.y, max(paw.z, 1.6)), 2.0, .beak, k: 1.5)
+            // The heel sits behind the ankle: that is the backward bend that
+            // tells a bird's leg from a mammal's.
+            let heel = V3(paw.x - 2.5, paw.y, paw.z + 5.0)
+            let ankle = V3(paw.x + 0.5, paw.y, paw.z + 2.0)
+            P(root, 3.4, heel, 2.2, .birdLeg, k: 2)
+            P(heel, 2.2, ankle, 2.0, .birdLeg, k: 1.5)
             let fx = paw.x, fy = paw.y, fz: Float = 1.4
             if prof.extras.contains(.webbed) {
-                P(V3(fx - 1, fy, fz), 3.0, V3(fx + 9, fy, fz - 0.4), 4.2, .beak, k: 1.8)
+                // A duck and a swan have webbed feet: a single broad paddle
+                // instead of separate toes.
+                P(V3(fx - 1, fy, fz), 3.0, V3(fx + 9, fy, fz - 0.4), 4.2, .birdLeg, k: 1.8)
+                // The webbing is a thin fan with three ribs showing through.
+                for t in [Float(-1), 0, 1] {
+                    P(V3(fx + 6, fy + t * 1.4, fz - 0.3), 0.9, V3(fx + 9.2, fy + t * 3.4, fz - 0.6), 0.5, .birdLeg, k: 0.8)
+                }
             } else {
-                for t in [Float(-1), 0, 1] { P(V3(fx, fy, fz), 1.5, V3(fx + 8.5, fy + t * 3.6, fz - 0.4), 0.8, .beak, k: 1) }
-                P(V3(fx, fy, fz), 1.3, V3(fx - 4.5, fy, fz - 0.2), 0.7, .beak, k: 1)
+                // Three toes forward and one back, which is the usual bird's
+                // foot. An ostrich has only two toes, and the shape of the
+                // foot tells them apart.
+                let twoToed = prof.extras.contains(.twoToes)
+                if twoToed {
+                    for t in [Float(-1), 1] { P(V3(fx, fy, fz), 1.5, V3(fx + 8.5, fy + t * 3.0, fz - 0.4), 0.8, .birdLeg, k: 1) }
+                } else {
+                    for t in [Float(-1), 0, 1] { P(V3(fx, fy, fz), 1.5, V3(fx + 8.5, fy + t * 3.6, fz - 0.4), 0.8, .birdLeg, k: 1) }
+                }
+                P(V3(fx, fy, fz), 1.3, V3(fx - 4.5, fy, fz - 0.2), 0.7, .birdLeg, k: 1)
             }
         }
     case .fish, .cetacean:
@@ -658,6 +677,9 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
                 let c = simd_mix(pose.hip, pose.chest, V3(repeating: t))
                 P(c + dorsal * hr * 0.7, 2.4, c + dorsal * (hr * 0.7 + 5.5), 0.6, .spike, k: 0.5, up: V3(0, 1, 0))
             }
+        case .twoToes:
+            // The two toes are drawn with the foot itself.
+            break
         }
     }
     return bones

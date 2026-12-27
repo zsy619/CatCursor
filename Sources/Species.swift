@@ -119,6 +119,7 @@ enum Extra: String {
     case limbless   // no legs at all, like a snake
     case upright    // a vertical body, like a seahorse
     case ridges     // bony plates along the back, like a crocodile
+    case twoToes    // two toes on a foot, like an ostrich
 }
 
 /// The menu and gallery grouping a species belongs to.
