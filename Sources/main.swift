@@ -17,6 +17,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         model.onToggle = { [weak self] on in on ? self?.overlay.start() : self?.overlay.stop() }
         model.onStyle = { [weak self] in self?.refreshIcons() }
         refreshIcons(); registerHotKey(); buildMainMenu()
+        Thumbs.prewarm()
         if CommandLine.arguments.contains("--selftest") { SelfTest.run(overlay, model); return }
         if model.enabled { overlay.start() }
         let login = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
@@ -122,12 +123,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     @objc func openStudio() {
         if window == nil {
-            let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1020, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1100, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             w.title = "喵趣光标 · CatCursor 控制中心"
-            w.minSize = NSSize(width: 920, height: 700)
+            w.minSize = NSSize(width: 980, height: 700)
             w.isReleasedWhenClosed = false
             w.delegate = self
-            w.backgroundColor = NSColor(hex: "ECECE9")
+            w.backgroundColor = TG.nsBg
             w.contentViewController = ControlCenterController(model: model, overlay: overlay)
             w.center()
             window = w
@@ -162,6 +163,7 @@ if let i = args.firstIndex(of: "--measure"), args.count > i + 1 { AnimMeasure.ru
 if args.contains("--pointersize") { PointerSizeCheck.run(); exit(0) }
 if args.contains("--layoutcheck") { exit(LayoutCheck.run() ? 0 : 1) }
 if args.contains("--framingcheck") { exit(FramingCheck.run() ? 0 : 1) }
+if args.contains("--anatomy") { exit(AnatomyCheck.check() ? 0 : 1) }
 // Captures the desktop pet's own overlay window, so the way it really looks
 // on the screen can be looked at rather than guessed at.
 //

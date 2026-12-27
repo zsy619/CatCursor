@@ -39,6 +39,16 @@ struct RigFrame {
     /// the primitive buffer is copied straight into the shader and the two
     /// layouts have to match exactly.
     var groundHeights: [Float] = []
+    /// The same primitives in world space, with the part they belong to.
+    ///
+    /// The screen-space primitives are what the shader draws, but a
+    /// measurement of the animal's own proportions has to be made in three
+    /// dimensions: the camera foreshortens the body, so a picture of an
+    /// animal cannot tell how long it really is. This array is beside the
+    /// primitives rather than inside them, for the same reason the ground
+    /// heights are: the primitive buffer is copied straight into the shader
+    /// and the two layouts have to match exactly.
+    var worldPts: [(V3, V3, Float, Part)] = []
     var u = Uniforms()
     var head = V2(), earTop = V2(), paw = V2()
     var bones: [[V2]] = []
@@ -91,6 +101,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         let y0 = min(pa.y, pb.y) - max(ra, rb) - g, y1 = max(pa.y, pb.y) + max(ra, rb) + g
         out.prims.append(Prim(a: SIMD4(pa, ra), b: SIMD4(pb, rb), sh: SIMD4(ga.x, ga.y, gb.x, gb.y), up: SIMD4(u, k), info: SIMD4(part.rawValue, t0, t1, side), bb: SIMD4(x0, y0, x1, y1)))
         out.groundHeights.append(min(wa.z, wb.z))
+        out.worldPts.append((wa, wb, max(ra, rb), part))
     }
 
     // Torso
