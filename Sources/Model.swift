@@ -22,17 +22,38 @@ final class Model: ObservableObject {
     /// The size of the real system pointer, as a multiplier of the standard arrow.
     /// Writing it changes the system's pointer, not just the pet, so the value
     /// is read back from the system and kept in step with it.
-    @Published var pointerSize: Float = 1 { didSet {
+    @Published var pointerSize: Float = SystemPointerSize.standard { didSet {
+        let clamped = SystemPointerSize.clamp(pointerSize)
+        if clamped != pointerSize { pointerSize = clamped; return }
         d.set(Double(pointerSize), forKey: "pointerSize")
         // The value is only written to the system when the user asked for it;
         // while the pet follows the system, the system is the source of truth.
-        if !followSystemPointer, ready { SystemPointerSize.apply(pointerSize) }
+        if !followSystemPointer, ready {
+            if pointerEditing { SystemPointerSize.preview(pointerSize) }
+            else { SystemPointerSize.apply(pointerSize) }
+        }
     } }
+    /// True while the pointer-size slider is being dragged. The drag only
+    /// previews the size; the cursor image is rebuilt when the drag ends.
+    var pointerEditing = false
     /// Set once the model is loaded, so reading the current size does not
     /// rewrite the system preference it was read from.
     private var ready = false
     /// Whether the pet follows the system's pointer size instead of setting it.
-    @Published var followSystemPointer: Bool { didSet { d.set(followSystemPointer, forKey: "followSystemPointer") } }
+    @Published var followSystemPointer: Bool { didSet {
+        d.set(followSystemPointer, forKey: "followSystemPointer")
+        // Turning follow off makes the slider the source of truth again, so
+        // the size currently shown is written back to the system.
+        if ready, !followSystemPointer { SystemPointerSize.apply(pointerSize) }
+    } }
+
+    /// Rebuilds the system pointer after a slider drag, using the size the
+    /// slider settled on.
+    func commitPointerSize() {
+        pointerEditing = false
+        guard !followSystemPointer, ready else { return }
+        SystemPointerSize.apply(pointerSize)
+    }
     @Published var loginError: String?
     var onToggle: ((Bool) -> Void)?, onStyle: (() -> Void)?
     private var saving: DispatchWorkItem?

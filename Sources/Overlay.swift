@@ -49,12 +49,48 @@ enum SystemVolume {
     }
 }
 
+/// The pet and the click dot sit just under the system cursor, so they stay
+/// above permission alerts and other system dialogs. Level 2001 used to lose
+/// to those dialogs, and with the real arrow hidden there was nothing to click.
+enum OverlayLevel {
+    static var cursor: Int { Int(CGWindowLevelForKey(.cursorWindow)) }
+    static var dot: Int { cursor - 1 }
+    static var pet: Int { cursor - 2 }
+    static var yarn: Int { cursor - 3 }
+}
+
 func overlayWindow(_ size: CGSize, level: Int) -> NSWindow {
     let w = NSPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false; w.ignoresMouseEvents = true; w.hidesOnDeactivate = false; w.isReleasedWhenClosed = false
     w.level = NSWindow.Level(level); w.animationBehavior = .none
     w.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
     return w
+}
+
+/// True when a visible window is drawn in front of the click dot.
+/// Some system alerts report a lower level and still sit in front, which hides
+/// the pet while the real arrow is suppressed.
+enum OverlayCover {
+    static func covers(dotWindow: Int) -> Bool {
+        guard dotWindow > 0,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return false }
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        for info in list {
+            let num = info[kCGWindowNumber as String] as? Int ?? 0
+            if num == dotWindow { return false }
+            if let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid == myPID { continue }
+            let owner = info[kCGWindowOwnerName as String] as? String ?? ""
+            let name = info[kCGWindowName as String] as? String ?? ""
+            if owner == "Window Server", name == "Cursor" || name == "Menubar" { continue }
+            if (info[kCGWindowAlpha as String] as? Double ?? 1) < 0.15 { continue }
+            if (info[kCGWindowLayer as String] as? Int ?? 0) < 0 { continue }
+            guard let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: boundsDict),
+                  rect.width >= 40, rect.height >= 40 else { continue }
+            return true
+        }
+        return false
+    }
 }
 
 /// Scans visible application window top bars via CGWindowListCopyWindowInfo (degrades silently if unavailable).
@@ -104,8 +140,8 @@ enum WindowPerchScanner {
 final class Overlay: NSObject {
     let follower = Follower()
     private let cat = CatView(frame: .zero)
-    private let win = overlayWindow(CGSize(width: 100, height: 100), level: 2001)
-    private let dotWin = overlayWindow(CGSize(width: 96, height: 96), level: 2002)
+    private let win = overlayWindow(CGSize(width: 100, height: 100), level: OverlayLevel.pet)
+    private let dotWin = overlayWindow(CGSize(width: 96, height: 96), level: OverlayLevel.dot)
     private let dot = CALayer(), glyph = CALayer()
     private var link: CADisplayLink?, before: CFTimeInterval = 0, slow: Double = 0, tick = 0
     private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
@@ -113,7 +149,11 @@ final class Overlay: NSObject {
     private var ledges: [WindowLedge] = []
     private let scanQueue = DispatchQueue(label: "local.catcursor.windowscan", qos: .utility)
     private var scanInFlight = false
+    /// A system dialog is currently drawn in front of the click dot.
+    private var pointerCovered = false
     private var arrowSig = "", glyphSig = ""
+    /// The pointer size the click dot was last drawn for.
+    private var dotScale: Float = 0
     let yarn = Yarn()
     var script: ((Double) -> MouseSample?)?
     private var scriptT = 0.0
@@ -138,7 +178,7 @@ final class Overlay: NSObject {
         counts = readCounts(); keys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
         volume = SystemVolume.read(); arrowSig = Self.signature(NSCursor.arrow)
         follower.jump(to: CGPoint(x: NSEvent.mouseLocation.x + 60, y: NSEvent.mouseLocation.y + 30))
-        win.orderFrontRegardless(); dotWin.orderFrontRegardless()
+        keepPointerOnTop()
         let onScroll: (NSEvent) -> Void = { [weak self] e in self?.scroll += e.scrollingDeltaY == 0 ? e.scrollingDeltaX : e.scrollingDeltaY }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: onScroll) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { onScroll($0); return $0 }) { monitors.append(l) }
@@ -217,9 +257,16 @@ final class Overlay: NSObject {
             let sys = SystemPointerSize.current
             if abs(sys - model.pointerSize) > 0.01 {
                 model.pointerSize = sys
-                applyDotSize()
             }
         }
+        // The click dot stands in for the pointer, so its size follows the
+        // pointer whether the change came from the slider or from the system.
+        if abs(SystemPointerSize.size - dotScale) > 0.01 {
+            dotScale = SystemPointerSize.size
+            applyDotSize()
+        }
+        keepPointerOnTop()
+        pointerCovered = OverlayCover.covers(dotWindow: dotWin.windowNumber)
         if model.showDot, let c = NSCursor.currentSystem {
             let sig = Self.signature(c)
             if sig != glyphSig {
@@ -244,7 +291,7 @@ final class Overlay: NSObject {
         var m: MouseSample
         if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample() }
 
-        if model.hidePointer, script == nil { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
+        if model.hidePointer, script == nil, !pointerCovered { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps
         let wasP = follower.pos
@@ -267,7 +314,7 @@ final class Overlay: NSObject {
         else if o != win.frame.origin { win.setFrameOrigin(o) }
         cat.render(follower.anim, model.current, bones: model.showBones)
 
-        let showDot = model.showDot && model.hidePointer && !typingHidden
+        let showDot = model.showDot && model.hidePointer && !typingHidden && !pointerCovered
         dotWin.alphaValue = showDot ? 1 : 0
         dotWin.setFrameOrigin(CGPoint(x: m.p.x - 48, y: m.p.y - 48))
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
@@ -283,6 +330,14 @@ final class Overlay: NSObject {
     }
 
     var windowNumber: Int { win.windowNumber }
+
+    /// Puts the pet and the click dot back above system dialogs.
+    private func keepPointerOnTop() {
+        win.level = NSWindow.Level(OverlayLevel.pet)
+        dotWin.level = NSWindow.Level(OverlayLevel.dot)
+        win.orderFrontRegardless()
+        dotWin.orderFrontRegardless()
+    }
 }
 
 /// A ball of yarn that lives on the screen. Drag it, throw it, or let the cat bump into it.
@@ -295,7 +350,7 @@ final class Yarn: NSObject {
 
     func toss(from p: CGPoint) {
         if win == nil {
-            let w = overlayWindow(CGSize(width: 64, height: 64), level: 2000); w.ignoresMouseEvents = false
+            let w = overlayWindow(CGSize(width: 64, height: 64), level: OverlayLevel.yarn); w.ignoresMouseEvents = false
             let y = YarnView(frame: CGRect(x: 0, y: 0, width: 64, height: 64)); y.owner = self
             w.contentView = y; win = w; view = y
         }

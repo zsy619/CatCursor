@@ -2,19 +2,24 @@ import AppKit
 
 /// Reads and writes the size of the real system pointer.
 ///
-/// macOS keeps the pointer size in the accessibility display preferences, under
-/// the key `mouseDriverCursorSize` in `com.apple.universalaccess`. The value is
-/// a multiplier: 1.0 is the standard arrow, and the system remembers the
-/// last choice, so this module reads it back rather than assuming a default.
-///
-/// Writing the value does not take effect until the preferences are flushed and
-/// the window server is told to reload, so both are done here.
+/// The size is a multiplier of the standard arrow: 1.0 is the default pointer,
+/// 0.5 is half that size, and 10 is ten times it. macOS stores the choice in
+/// `mouseDriverCursorSize`, but writing that preference alone does not change
+/// the pointer the window server is drawing. The live size is the cursor scale,
+/// so a change has to update both the stored preference and that scale.
 enum SystemPointerSize {
     /// The domain and key macOS uses for the pointer size.
     private static let domain = "com.apple.universalaccess"
     private static let key = "mouseDriverCursorSize"
 
+    /// The standard arrow. Used when the system has no stored preference.
+    static let standard: Float = 1.0
+    /// The smallest and largest multipliers this setting accepts.
+    static let minimum: Float = 0.5
+    static let maximum: Float = 10.0
+
     /// The sizes macOS offers in the display settings, as multipliers.
+    /// These stay available as shortcuts inside the wider range.
     static let steps: [(label: String, value: Float)] = [
         ("标准 · Standard", 1.0),
         ("大 · Large", 1.35),
@@ -22,28 +27,78 @@ enum SystemPointerSize {
         ("超大 · Huge", 2.65)
     ]
 
-    /// The current pointer size, or 1.0 when the system has no preference.
+    /// Keeps a requested size inside the allowed range.
+    static func clamp(_ value: Float) -> Float {
+        min(maximum, max(minimum, value))
+    }
+
+    /// The stored pointer size, or 1.0 when the system has no preference.
     static var current: Float {
-        guard let v = UserDefaults(suiteName: domain)?.object(forKey: key) as? NSNumber else { return 1.0 }
+        guard let v = UserDefaults(suiteName: domain)?.object(forKey: key) as? NSNumber else { return standard }
         let f = v.floatValue
-        return f > 0 ? f : 1.0
+        return f > 0 ? clamp(f) : standard
     }
 
     /// The pointer size the user last chose, which is what the slider shows.
     /// The system value is the one that matters, so it is read live.
     static var size: Float { current }
 
+    private typealias Conn = @convention(c) () -> Int32
+    private typealias GetScale = @convention(c) (Int32, UnsafeMutablePointer<Float>) -> Int32
+    private typealias SetScale = @convention(c) (Int32, Float) -> Int32
+
+    /// Looked up once. The slider used to resolve these symbols on every tick.
+    private static let connection: Conn? = {
+        let handle = dlopen(nil, RTLD_NOW)
+        guard let sym = dlsym(handle, "CGSMainConnectionID") ?? dlsym(handle, "_CGSDefaultConnection") else { return nil }
+        return unsafeBitCast(sym, to: Conn.self)
+    }()
+    private static let getScale: GetScale? = {
+        guard let sym = dlsym(dlopen(nil, RTLD_NOW), "CGSGetCursorScale") else { return nil }
+        return unsafeBitCast(sym, to: GetScale.self)
+    }()
+    private static let setScale: SetScale? = {
+        guard let sym = dlsym(dlopen(nil, RTLD_NOW), "CGSSetCursorScale") else { return nil }
+        return unsafeBitCast(sym, to: SetScale.self)
+    }()
+
+    /// The size the window server is drawing right now, or the stored size
+    /// when the live scale cannot be read.
+    static var liveScale: Float {
+        guard let connection, let getScale else { return current }
+        var scale: Float = 0
+        let rc = getScale(connection(), &scale)
+        return rc == 0 && scale > 0 ? scale : current
+    }
+
+    /// Updates the drawn pointer while the slider is moving.
+    ///
+    /// The preference is written so the click dot can follow, but the cursor
+    /// is not hidden and shown again. That rebuild happens once, when the
+    /// drag ends.
+    static func preview(_ value: Float) {
+        let v = clamp(value)
+        UserDefaults(suiteName: domain)?.set(NSNumber(value: Double(v)), forKey: key)
+        setLiveScale(v)
+    }
+
     /// Applies a new pointer size.
     ///
-    /// The write is followed by a synchronise and a notification, because the
-    /// window server caches the pointer and would otherwise keep drawing the
-    /// old one until the next login.
+    /// The preference is the value the system remembers. The cursor scale is
+    /// the size actually drawn, and it accepts the full 0.5...10 range.
     static func apply(_ value: Float) {
-        let v = max(0.5, min(4.0, value))
+        let v = clamp(value)
         guard let d = UserDefaults(suiteName: domain) else { return }
         d.set(NSNumber(value: Double(v)), forKey: key)
         d.synchronize()
+        setLiveScale(v)
         reload()
+    }
+
+    /// Asks the window server to draw the pointer at `value`.
+    private static func setLiveScale(_ value: Float) {
+        guard let connection, let setScale else { return }
+        _ = setScale(connection(), value)
     }
 
     /// Asks the window server to redraw the pointer at its new size.

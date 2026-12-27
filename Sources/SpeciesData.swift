@@ -20,7 +20,7 @@ enum SpeciesData {
                                   pattern: .patches, group: .farm))
         add("sheep", SpeciesProfile(aspect: .quadruped, head: .long, ears: .floppy, muzzle: .long,
                                     legs: .hoofed, gait: .walk, extras: [.wool], neck: 0.95, legLen: 0.92,
-                                    bodyLen: 1.12, girth: 0.98, headSize: 0.78, tail: .puff, tailLen: 0.35,
+                                    bodyLen: 1.12, girth: 0.98, headSize: 0.95, tail: .puff, tailLen: 0.35,
                                     pattern: .points, group: .farm))
         add("horse", SpeciesProfile(aspect: .quadruped, head: .long, ears: .pointy, muzzle: .long,
                                     legs: .hoofed, gait: .walk, extras: [.mane], neck: 1.85, legLen: 1.5,
@@ -89,7 +89,7 @@ enum SpeciesData {
                                       bodyLen: 1.15, girth: 1.0, headSize: 1.05, tail: .classic, tailLen: 1.2,
                                       pattern: .spots, group: .wild))
         add("wolf", SpeciesProfile(aspect: .quadruped, head: .wedge, ears: .pointy, muzzle: .long,
-                                   legs: .plantigrade, gait: .walk, neck: 1.2, legLen: 1.15,
+                                   legs: .plantigrade, gait: .walk, neck: 1.35, legLen: 1.15,
                                    bodyLen: 1.2, girth: 0.95, headSize: 1.05, tail: .classic, tailLen: 1.2,
                                    pattern: .solid, group: .wild))
         add("raccoon", SpeciesProfile(aspect: .quadruped, head: .wedge, ears: .round, muzzle: .blunt,
@@ -132,7 +132,7 @@ enum SpeciesData {
                                    pattern: .solid, group: .small))
         add("rabbit", SpeciesProfile(aspect: .quadruped, head: .round, ears: .long, muzzle: .soft,
                                      legs: .digitigrade, gait: .hop, neck: 0.85, legLen: 0.85,
-                                     bodyLen: 0.95, girth: 1.0, headSize: 1.0, tail: .puff, tailLen: 0.3,
+                                     bodyLen: 1.15, girth: 1.0, headSize: 0.92, tail: .puff, tailLen: 0.3,
                                      pattern: .solid, group: .small))
 
         // MARK: Birds
@@ -174,7 +174,7 @@ enum SpeciesData {
                                       tailLen: 0.7, pattern: .solid, group: .birds))
         add("kiwi", SpeciesProfile(aspect: .bird, head: .round, ears: .none, muzzle: .beak,
                                    legs: .plantigrade, gait: .scamper, extras: [.longBeak], neck: 0.7, legLen: 0.7,
-                                   bodyLen: 1.28, girth: 1.22, headSize: 0.72, tail: .puff, tailLen: 0.2,
+                                   bodyLen: 1.28, girth: 1.22, headSize: 1.02, tail: .puff, tailLen: 0.2,
                                    pattern: .solid, group: .birds))
         add("swallow", SpeciesProfile(aspect: .bird, head: .round, ears: .none, muzzle: .beak,
                                       legs: .plantigrade, gait: .flutter, extras: [.forkedTail, .pointedWings],

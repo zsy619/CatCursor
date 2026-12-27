@@ -185,6 +185,37 @@ struct SpeciesProfile {
     var group: AnimalGroup = .cats
 }
 
+extension SpeciesProfile {
+    /// The radius of the head, before the style's own head size is applied.
+    ///
+    /// The head's shape decides how round it is, and that is what tells a
+    /// cat from a horse from a crocodile. The radius lives here so the pose
+    /// and the rig agree on it: the pose has to know how big the head is to
+    /// place it high enough for the neck to show.
+    var headRadiusBase: Float {
+        switch head {
+        case .wedge: return 15.5
+        case .flat: return 15.0
+        case .long: return 13.5
+        case .blunt: return 14.5
+        case .round: return 16.0
+        }
+    }
+    /// How long the neck shows, in the units the rig works in.
+    ///
+    /// A short-necked animal's head sits almost on its shoulders; a
+    /// long-necked one's is carried well above them. The number is what the
+    /// gap between the chest and the head has to be, so the neck is a neck
+    /// and not a gap hidden behind the head.
+    ///
+    /// The scale is chosen so that a neck of 1.0 already shows: even a dog
+    /// has a visible neck between its shoulders and its skull, and the
+    /// animals with a long neck show a long one.
+    var neckGap: Float {
+        max(0, (neck - 0.62) * 26)
+    }
+}
+
 extension Animal {
     /// The species description. The hand-tuned animals keep their bespoke rigs,
     /// so they fall back to the default profile.

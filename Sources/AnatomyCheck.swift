@@ -35,6 +35,8 @@ enum AnatomyCheck {
         var id = ""
         /// The body's length: the head, the neck and the trunk together.
         var bodyLength = 0.0
+        /// The trunk's length, from the chest to the hip.
+        var trunkLength = 0.0
         /// The head's height.
         var headHeight = 0.0
         /// The neck's length: the gap between the chest and the head.
@@ -45,7 +47,7 @@ enum AnatomyCheck {
         var height = 0.0
         /// How many legs the species really has.
         var legCount = 0
-        /// The head's height against the body's length.
+        /// The head's height against the trunk's length.
         var headToBody = 0.0
         /// The neck's length against the whole height.
         var neckToHeight = 0.0
@@ -53,10 +55,30 @@ enum AnatomyCheck {
         var legToHeight = 0.0
         /// Which body plan the animal has.
         var aspect = Aspect.quadruped
+        /// The height of each foot, for reporting.
+        var footZ: [Float] = []
     }
 
     /// Measures one character's rig.
+    ///
+    /// The legs are counted over a whole cycle, because a hopping animal
+    /// lifts all four feet off the ground for part of it, and the number of
+    /// legs is a property of the animal rather than of one instant.
     static func measure(_ s: Style) -> Measurement? {
+        var best: Measurement?
+        var maxLegs = 0
+        for step in 0..<8 {
+            guard let m = measureOnce(s, Float(step) / 8 * 1.6) else { continue }
+            if m.legCount > maxLegs { maxLegs = m.legCount }
+            if best == nil { best = m }
+        }
+        guard var out = best else { return nil }
+        out.legCount = maxLegs
+        return out
+    }
+
+    /// Measures one character's rig at one instant.
+    static func measureOnce(_ s: Style, _ t: Float) -> Measurement? {
         let a = Animator()
         a.heading = 0
         if !s.animal.isBespoke {
@@ -68,8 +90,8 @@ enum AnatomyCheck {
             a.catalogAspect = s.animal.profile.aspect
             a.catalogProfile = s.animal.profile
         }
-        a.play(.idle, restart: true); a.seek(0.3)
-        let f = buildRig(a.pose, style: s, heading: 0, eyes: .open, spinner: -1, time: 0.3, shadow: 0)
+        a.play(.idle, restart: true); a.seek(t)
+        let f = buildRig(a.pose, style: s, heading: 0, eyes: .open, spinner: -1, time: t, shadow: 0)
         guard !f.worldPts.isEmpty else { return nil }
 
         var m = Measurement()
@@ -98,30 +120,56 @@ enum AnatomyCheck {
             case .body:
                 // The trunk, without the head and without the tail.
                 torsoR = max(torsoR, r)
+                topZ = max(topZ, max(wa.z, wb.z) + r)
             case .foreleg, .hindleg:
                 // The upper leg bone: its top end is where the leg joins the
                 // body.
                 legTop = max(legTop, max(wa.z, wb.z))
                 rigLegs.append(wa.z > wb.z ? wa : wb)
             default:
+                // Everything else, such as the ears and the tail, can be the
+                // highest point of the animal.
+                topZ = max(topZ, max(wa.z, wb.z) + r)
                 break
             }
         }
         // The ground is where the feet are, not where the tail hangs.
-        switch m.aspect {
-        case .bird:
-            groundZ = min(a.pose.hl.z, a.pose.hr.z)
-        case .serpent, .fish, .cetacean, .jelly, .cephalopod:
-            // These have no feet, so their ground is the bottom of the body.
-            groundZ = a.pose.hip.z - a.pose.hipR
-        default:
-            groundZ = min(a.pose.fl.z, a.pose.fr.z, a.pose.hl.z, a.pose.hr.z)
+        // The feet are the lowest points of the legs, so the ground is found
+        // from the rig rather than guessed from the pose.
+        var footZ: Float = 0
+        var hasFoot = false
+        for (wa, wb, _, part) in f.worldPts {
+            switch part {
+            case .forelow, .hindlow, .paw, .hoof:
+                let z = min(wa.z, wb.z)
+                if !hasFoot || z < footZ { footZ = z; hasFoot = true }
+            default:
+                break
+            }
+        }
+        // The ground is the floor the feet stand on. The foot bone's lower
+        // end is the ankle, and the pad below it is the floor.
+        if hasFoot { groundZ = footZ - 4.0 } else {
+            switch m.aspect {
+            case .bird:
+                // A bird's legs are drawn as bills, so the ground is where
+                // its feet are.
+                groundZ = min(a.pose.hl.z, a.pose.hr.z) - 4.0
+            case .serpent, .fish, .cetacean, .jelly, .cephalopod:
+                groundZ = a.pose.hip.z - a.pose.hipR
+            case .arachnid, .insect:
+                // These have no paws either: the ground is the bottom of
+                // the body.
+                groundZ = a.pose.hip.z - a.pose.hipR
+            default:
+                groundZ = min(a.pose.fl.z, a.pose.fr.z, a.pose.hl.z, a.pose.hr.z) - 4.0
+            }
         }
         m.height = Double(topZ - groundZ)
-        m.headHeight = Double(headR * 2)
-        // The trunk's length is the distance from the chest to the hip, which
+        m.headHeight = Double(headR * 2)        // The trunk's length is the distance from the chest to the hip, which
         // is the animal's own length and cannot be distorted by the camera.
         let trunk = Double(simd_length(a.pose.chest - a.pose.hip))
+        m.trunkLength = trunk
         // The neck is the gap between the top of the chest and the bottom of
         // the head: that is what a reader sees as the neck. The chest's own
         // thickness is what the head has to clear, not the trunk's.
@@ -133,30 +181,49 @@ enum AnatomyCheck {
         // The legs reach from the ground to where they join the body.
         m.legLength = Double(max(legTop, a.pose.hip.z) - groundZ)
 
-        // The legs are counted from the animal's own feet, which the pose
-        // carries: four for a quadruped, two for a bird. The many-legged
-        // animals draw their legs in the rig, so they are counted there.
+        // The legs are counted from the rig's own leg bones, because a leg is
+        // drawn as several pieces and the pieces would otherwise be counted
+        // several times over. Every leg has exactly one upper bone, so the
+        // count of upper bones is the count of legs.
+        var upperLegs = 0
+        for (_, _, _, part) in f.worldPts {
+            if part == .foreleg || part == .hindleg { upperLegs += 1 }
+        }
         switch m.aspect {
         case .arachnid, .insect:
-            var roots: [V3] = []
-            for p in rigLegs {
-                var isNew = true
-                for q in roots where simd_distance(p, q) < 6.0 { isNew = false; break }
-                if isNew { roots.append(p) }
-            }
-            m.legCount = roots.count
+            m.legCount = upperLegs
         case .fish, .cetacean, .jelly, .cephalopod:
             m.legCount = 0
         case .serpent:
             // A snake has no legs; a lizard and a crocodile keep four.
-            m.legCount = s.animal.profile.extras.contains(.limbless) ? 0 : 4
+            m.legCount = s.animal.profile.extras.contains(.limbless) ? 0 : upperLegs
         case .bird:
+            // A bird's legs are drawn as bills, so they are counted from the
+            // pose's own feet.
             m.legCount = 2
         default:
-            m.legCount = 4
+            // The legs are counted in pairs: the two forefeet are one pair
+            // and the two hindfeet are another. A walking animal's fore and
+            // hind feet are far apart, and its left and right feet are side
+            // by side, so the pair is what tells a leg from a neighbour.
+            //
+            // Each of the four feet is a leg: the near and far feet of a pair
+            // are the left and right legs.
+            //
+            // A foot that is held in the air does not count: a kangaroo tucks
+            // its forepaws up and stands on its hind legs only.
+            //
+            // The feet are compared with the animal's own body height, so
+            // the test works whatever the animal's size is.
+            let reach: Float = 8 + Float(m.height) * 0.12
+            var legs = 0
+            for p in [a.pose.fl, a.pose.fr, a.pose.hl, a.pose.hr] where p.z <= groundZ + reach { legs += 1 }
+            m.legCount = legs
+            // The feet that are counted are printed, so a reader can see
+            // which one was missed.
+            m.footZ = [a.pose.fl.z, a.pose.fr.z, a.pose.hl.z, a.pose.hr.z]
         }
-
-        if m.bodyLength > 0 { m.headToBody = m.headHeight / m.bodyLength }
+        if m.trunkLength > 0 { m.headToBody = m.headHeight / m.trunkLength }
         if m.height > 0 {
             m.neckToHeight = m.neckLength / m.height
             m.legToHeight = m.legLength / m.height
@@ -190,6 +257,39 @@ enum AnatomyCheck {
     static let wantedNeck: [String: Double] = [
         "horse": 0.16, "donkey": 0.14, "llama": 0.22, "camel": 0.18, "deer": 0.12,
         "swan": 0.24, "flamingo": 0.28, "ostrich": 0.26, "wolf": 0.09,
+    ]
+
+    /// The animals that are allowed to differ from their group.
+    ///
+    /// A hippo really does have short legs on a huge body, and a kangaroo
+    /// really does stand taller than a tiger, so the group check would
+    /// report them as mistakes when they are right. These are the ones that
+    /// are meant to be different.
+    static let exceptions: Set<String> = [
+        "hippo",       // a barrel on short legs
+        "kangaroo",    // stands on its hind legs
+        "jerboa",      // stands on its hind legs
+        "seahorse",    // holds itself upright
+        "swan",        // a long neck and a small head
+        "flamingo",    // a long neck and a small head
+        "ostrich",     // a long neck and a small head
+        "giraffe",     // a long neck and a small head
+        "crocodile",   // low and long
+        "snake",       // no legs at all
+        "lizard",      // low and long
+        "mole",        // low and short-legged
+        "armadillo",   // a shell and short legs
+        "sloth",       // long arms and short legs
+        "koala",       // a big head and short legs
+        "mouse",       // a big head and short legs
+        "hamster",     // a big head and short legs
+        "jellyfish",   // a bell and trailing arms
+        "octopus",     // a mantle and arms
+        "spider",      // eight legs
+        "scorpion",    // eight legs and a tail
+        "lobster",     // eight legs and claws
+        "butterfly",   // six legs and wings
+        "ant",         // six legs and antennae
     ]
 
     /// Checks every character and reports the ones whose shape is wrong.
@@ -231,7 +331,7 @@ enum AnatomyCheck {
             let legs = set.map { $0.1.legToHeight }.sorted()
             let necks = set.map { $0.1.neckToHeight }.sorted()
             let hMed = heads[heads.count / 2], lMed = legs[legs.count / 2], nMed = necks[necks.count / 2]
-            for (s, m) in set {
+            for (s, m) in set where !exceptions.contains(s.id) {
                 // A head that is far from the group's middle is a head that
                 // is out of place among its own kind.
                 let hDev = abs(m.headToBody - hMed) / max(0.01, hMed)
@@ -252,10 +352,11 @@ enum AnatomyCheck {
             }
         }
 
-        print("id                head/body  neck/h   leg/h    legs   height")
+        print("id                head/body  neck/h   leg/h    legs   height  feet")
         for (s, m) in all {
-            print(String(format: "%-16@ %6.2f  %6.2f  %6.2f  %4d  %7.1f",
-                         s.id as NSString, m.headToBody, m.neckToHeight, m.legToHeight, m.legCount, m.height))
+            let fz = m.footZ.map { String(format: "%.0f", $0) }.joined(separator: "/")
+            print(String(format: "%-16@ %6.2f  %6.2f  %6.2f  %4d  %7.1f  %@",
+                         s.id as NSString, m.headToBody, m.neckToHeight, m.legToHeight, m.legCount, m.height, fz as NSString))
         }
         print("\nanatomy checked \(all.count) characters")
         if problems.isEmpty {

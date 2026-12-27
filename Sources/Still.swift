@@ -71,21 +71,25 @@ enum Still {
         return c.makeImage()
     }
 
-    /// Presents NSSavePanel to export a 24-frame transparent PNG sprite sheet.
+    /// Asks where to save a 24-frame sprite sheet. Rendering happens after this returns,
+    /// so the caller can keep the window responsive while the frames are drawn.
     @MainActor
-    static func exportSpriteSheet(_ s: Style, act: Act, heading: Float, bones: Bool) -> URL? {
+    static func chooseSpriteSheetURL(_ s: Style, act: Act) -> URL? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.canCreateDirectories = true
         let safeName = s.name.replacingOccurrences(of: " ", with: "-")
         panel.nameFieldStringValue = "CatCursor-\(safeName)-\(act.rawValue)-24f.png"
         panel.title = "导出 24 帧透明 PNG 精灵图"
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        if let sheetImg = spriteSheet(s, act: act, heading: heading, count: 24, cols: 6, cellW: 240, cellH: 220, bones: bones) {
-            png(sheetImg, url.path)
-            return url
-        }
-        return nil
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
+    }
+
+    /// Writes a 24-frame transparent PNG sprite sheet to `url`.
+    static func writeSpriteSheet(_ s: Style, act: Act, heading: Float, bones: Bool, to url: URL) -> Bool {
+        guard let sheetImg = spriteSheet(s, act: act, heading: heading, count: 24, cols: 6, cellW: 240, cellH: 220, bones: bones) else { return false }
+        png(sheetImg, url.path)
+        return FileManager.default.fileExists(atPath: url.path)
     }
 
     /// Just the head, for icons.

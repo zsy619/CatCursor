@@ -2,22 +2,14 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-private let gold = Color(nsColor: NSColor(hex: "E5B437"))
-private let pageBg = Color(nsColor: NSColor(hex: "ECECE9"))
-private let cardBg = Color(nsColor: NSColor(hex: "F7F7F5"))
-
-struct Pill: ButtonStyle {
-    var on = false
-    func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.system(size: 12, weight: on ? .semibold : .medium)).lineLimit(1).fixedSize()
-            .padding(.horizontal, 11).frame(height: 27)
-            .background(Capsule().fill(on ? gold : (c.isPressed ? Color.black.opacity(0.12) : cardBg)))
-            .foregroundStyle(.black).contentShape(Capsule())
-    }
+private struct GalleryHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// Shared state across the 4 native NSTabView tabs.
+/// Shared state across the 4 control-center pages.
 final class ControlCenterState: ObservableObject {
+    @Published var tab = 0
     @Published var mechAct: Act = .walk
     @Published var mechHeading: Float = -2.3
     @Published var mechFrame: Int = 0         // 0...23
@@ -32,15 +24,13 @@ final class ControlCenterState: ObservableObject {
     @Published var playgroundTrigger: (act: Act, nonce: Int) = (.idle, 0)
     @Published var playgroundYarnResetNonce: Int = 0
 
-    weak var tabView: NSTabView?
-
     func jumpToMechanism(act: Act, frame: Int, heading: Float, bones: Bool) {
         mechAct = act
         mechFrame = max(0, min(23, frame))
         mechHeading = heading
         mechBones = bones
         mechPlaying = false
-        tabView?.selectTabViewItem(at: 2)
+        tab = 2
     }
 
     func triggerPlayground(_ act: Act) {
@@ -48,12 +38,11 @@ final class ControlCenterState: ObservableObject {
     }
 }
 
-/// Native 4-tab NSTabView controller for 「喵趣光标 · CatCursor 控制中心」.
+/// Telegram-style control center: a left page list and a white content pane.
 final class ControlCenterController: NSViewController {
     let model: Model
     let overlay: Overlay
     let state = ControlCenterState()
-    private let tabView = NSTabView()
 
     init(model: Model, overlay: Overlay) {
         self.model = model
@@ -63,38 +52,74 @@ final class ControlCenterController: NSViewController {
     required init?(coder: NSCoder) { fatalError() }
 
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 1020, height: 760))
-        root.wantsLayer = true
-        root.layer?.backgroundColor = NSColor(hex: "ECECE9").cgColor
-
-        tabView.translatesAutoresizingMaskIntoConstraints = false
-        tabView.tabViewType = .topTabsBezelBorder
-        tabView.font = .systemFont(ofSize: 13, weight: .medium)
-        state.tabView = tabView
-
-        let tabs: [(String, AnyView)] = [
-            ("游乐场 · Playground", AnyView(PlaygroundTab(model: model, overlay: overlay, state: state))),
-            ("捏脸工坊 · Make Your Own", AnyView(WorkshopTab(model: model))),
-            ("骨骼与机制 · Mechanism", AnyView(MechanismTab(model: model, state: state))),
-            ("帧动画表 · Sprite Sheet", AnyView(SpriteSheetTab(model: model, state: state)))
-        ]
-
-        for (title, view) in tabs {
-            let item = NSTabViewItem(identifier: title)
-            item.label = title
-            let host = NSHostingView(rootView: view.preferredColorScheme(.light).tint(gold))
-            item.view = host
-            tabView.addTabViewItem(item)
-        }
-
-        root.addSubview(tabView)
-        NSLayoutConstraint.activate([
-            tabView.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
-            tabView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
-            tabView.topAnchor.constraint(equalTo: root.topAnchor, constant: 8),
-            tabView.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -10),
-        ])
+        let root = NSHostingView(rootView: ControlCenterView(model: model, overlay: overlay, state: state)
+            .preferredColorScheme(.light)
+            .tint(TG.accent))
+        root.frame = NSRect(x: 0, y: 0, width: 1100, height: 760)
         self.view = root
+    }
+}
+
+struct ControlCenterView: View {
+    @ObservedObject var model: Model
+    let overlay: Overlay
+    @ObservedObject var state: ControlCenterState
+
+    private let pages: [(String, String)] = [
+        ("游乐场", "Playground"),
+        ("捏脸工坊", "Make Your Own"),
+        ("骨骼与机制", "Mechanism"),
+        ("帧动画表", "Sprite Sheet")
+    ]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 10) {
+                    Image(nsImage: Thumbs.image(model.current)).resizable().frame(width: 36, height: 36)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("喵趣光标").font(.system(size: 15, weight: .semibold)).foregroundStyle(TG.text)
+                        Text(model.current.displayName).font(.system(size: 12)).foregroundStyle(TG.secondary).lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 16)
+                .padding(.bottom, 12)
+
+                ForEach(pages.indices, id: \.self) { i in
+                    Button { state.tab = i } label: {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(pages[i].0).font(.system(size: 14, weight: state.tab == i ? .semibold : .regular))
+                            Text(pages[i].1).font(.system(size: 11))
+                                .foregroundStyle(state.tab == i ? Color.white.opacity(0.82) : TG.secondary)
+                        }
+                        .foregroundStyle(state.tab == i ? Color.white : TG.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(state.tab == i ? TG.selected : Color.clear)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+            }
+            .frame(width: 188)
+            .background(TG.bg)
+
+            Rectangle().fill(TG.separator).frame(width: 1)
+
+            Group {
+                switch state.tab {
+                case 1: WorkshopTab(model: model)
+                case 2: MechanismTab(model: model, state: state)
+                case 3: SpriteSheetTab(model: model, state: state)
+                default: PlaygroundTab(model: model, overlay: overlay, state: state)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(TG.bg)
     }
 }
 
@@ -102,6 +127,8 @@ final class ControlCenterController: NSViewController {
 
 struct Flow: Layout {
     var gap: CGFloat = 6
+    /// The action bar centres each row. Settings rows stay left-aligned.
+    var centered = true
     private func place(_ w: CGFloat, _ s: Subviews) -> (CGSize, [CGRect]) {
         var rows: [[(Int, CGSize)]] = [[]], x: CGFloat = 0
         for (i, v) in s.enumerated() {
@@ -112,14 +139,19 @@ struct Flow: Layout {
         var out = [CGRect](repeating: .zero, count: s.count), y: CGFloat = 0
         for r in rows {
             let total = r.reduce(0) { $0 + $1.1.width } + gap * CGFloat(max(0, r.count - 1))
-            var px = (w - total) / 2
+            var px = centered ? (w - total) / 2 : 0
             let h = r.map(\.1.height).max() ?? 0
             for (i, z) in r { out[i] = CGRect(x: px, y: y, width: z.width, height: z.height); px += z.width + gap }
             y += h + gap
         }
         return (CGSize(width: w, height: max(0, y - gap)), out)
     }
-    func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { place(p.width ?? 480, subviews).0 }
+    func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // An unspecified width used to fall back to 480, which is wider than the
+        // settings column and pushed the labels off the right edge.
+        let fallback = subviews.reduce(CGFloat(0)) { $0 + $1.sizeThatFits(.unspecified).width + gap }
+        return place(p.width ?? max(0, fallback - gap), subviews).0
+    }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (i, r) in place(b.width, subviews).1.enumerated() {
             subviews[i].place(at: CGPoint(x: b.minX + r.minX, y: b.minY + r.minY), proposal: .init(r.size))
@@ -128,12 +160,48 @@ struct Flow: Layout {
 }
 
 enum Thumbs {
+    private static let lock = NSLock()
     private static var cache: [String: NSImage] = [:]
+    /// Oldest keys first, so a full cache drops one thumbnail instead of all of them.
+    private static var order: [String] = []
+    private static let limit = 220
+
     static func image(_ s: Style) -> NSImage {
-        let key = "\(s)"; if let i = cache[key] { return i }
-        if cache.count > 150 { cache.removeAll() }
-        let i = Still.image(s, heading: -2.2, scale: 1.4, crop: FramingCheck.crop(s)).map { NSImage(cgImage: $0, size: NSSize(width: 72, height: 72)) } ?? NSImage()
-        cache[key] = i; return i
+        let key = "\(s)"
+        lock.lock()
+        if let i = cache[key] { touch(key); lock.unlock(); return i }
+        lock.unlock()
+        let rendered = Still.image(s, heading: -2.2, scale: 1.4, crop: FramingCheck.crop(s)).map { NSImage(cgImage: $0, size: NSSize(width: 72, height: 72)) } ?? NSImage()
+        lock.lock()
+        if let i = cache[key] { touch(key); lock.unlock(); return i }
+        store(key, rendered)
+        lock.unlock()
+        return rendered
+    }
+
+    /// Renders the built-in gallery and menu thumbnails off the main thread.
+    /// The emoji sticker uses AppKit drawing, so that one stays on the main thread.
+    static func prewarm() {
+        DispatchQueue.global(qos: .utility).async {
+            for s in Style.builtins where s.animal != .picture { _ = image(s) }
+            DispatchQueue.main.async {
+                for s in Style.builtins where s.animal == .picture { _ = image(s) }
+            }
+        }
+    }
+
+    private static func touch(_ key: String) {
+        if let i = order.firstIndex(of: key) { order.remove(at: i) }
+        order.append(key)
+    }
+
+    private static func store(_ key: String, _ image: NSImage) {
+        cache[key] = image
+        touch(key)
+        while order.count > limit, let old = order.first {
+            order.removeFirst()
+            cache.removeValue(forKey: old)
+        }
     }
 }
 
@@ -173,7 +241,7 @@ struct PlaygroundSandboxView: NSViewRepresentable {
         override init(frame: NSRect) {
             super.init(frame: frame)
             wantsLayer = true
-            layer?.cornerRadius = 14
+            layer?.cornerRadius = TG.radius
             layer?.masksToBounds = true
             addSubview(cat)
             follower.jump(to: CGPoint(x: 200, y: 150))
@@ -229,8 +297,8 @@ struct PlaygroundSandboxView: NSViewRepresentable {
 
         override func draw(_ dirtyRect: NSRect) {
             guard let c = NSGraphicsContext.current?.cgContext else { return }
-            // Desktop wallpaper gradient
-            let bg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [NSColor(hex: "F5F3EE").cgColor, NSColor(hex: "E6E3DA").cgColor] as CFArray, locations: [0, 1])!
+            // Telegram stage canvas
+            let bg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [NSColor(hex: "F7FBFD").cgColor, NSColor(hex: "E7F0F6").cgColor] as CFArray, locations: [0, 1])!
             c.drawLinearGradient(bg, start: CGPoint(x: 0, y: bounds.height), end: CGPoint(x: 0, y: 0), options: [])
 
             // Subtle dot grid
@@ -375,8 +443,8 @@ struct PlaygroundTab: View {
             HStack(spacing: 10) {
                 Image(nsImage: Thumbs.image(model.current)).resizable().frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("游乐场 · 桌面沙盒测试").font(.system(size: 16, weight: .bold))
-                    Text("当前角色：\(model.current.displayName) · 拖动毛线球或在右侧窗口顶栏悬停体验攀爬").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    Text("游乐场").font(.system(size: 16, weight: .semibold)).foregroundStyle(TG.text)
+                    Text("当前角色：\(model.current.displayName) · 拖动毛线球或在右侧窗口顶栏悬停体验攀爬").font(.system(size: 13)).foregroundStyle(TG.secondary)
                 }
                 Spacer()
                 Button(model.enabled ? "暂停桌面宠物" : "恢复桌面宠物") {
@@ -393,12 +461,13 @@ struct PlaygroundTab: View {
                 PlaygroundSandboxView(model: model, state: state)
                     .frame(maxWidth: .infinity)
                     .frame(height: 310)
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.black.opacity(0.08), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(TG.separator, lineWidth: 1))
                 HStack(spacing: 6) {
                     Text("微缩桌面沙盒 · 移动/点击/拖拽毛线球")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(TG.text)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Capsule().fill(Color.white.opacity(0.82)))
+                        .background(RoundedRectangle(cornerRadius: TG.radius).fill(Color.white.opacity(0.9)))
                     Button("抛掷沙盒毛线球") { state.playgroundYarnResetNonce += 1 }
                         .buttonStyle(Pill())
                 }.padding(10)
@@ -407,7 +476,7 @@ struct PlaygroundTab: View {
             // 12-action quick trigger grid + live controls
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("12 格动作快捷触发").font(.system(size: 13, weight: .bold))
+                    TGSectionTitle("动作")
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                         ForEach(Act.quickBar) { a in
                             Button {
@@ -415,22 +484,23 @@ struct PlaygroundTab: View {
                                 model.sound(a)
                             } label: {
                                 Text(a.label)
-                                    .font(.system(size: 11.5, weight: .medium))
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(TG.link)
                                     .lineLimit(1)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 30)
-                                    .background(RoundedRectangle(cornerRadius: 8).fill(cardBg))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black.opacity(0.08), lineWidth: 1))
+                                    .frame(height: 32)
+                                    .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bgOver))
                             }.buttonStyle(.plain)
                         }
                     }
                 }
                 .padding(14)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.65)))
+                .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bg))
+                .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(TG.separator, lineWidth: 1))
                 .frame(maxWidth: .infinity)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("实时桌面控制").font(.system(size: 13, weight: .bold))
+                    TGSectionTitle("实时桌面控制")
                     HStack {
                         Text("宠物缩放").frame(width: 62, alignment: .leading)
                         Slider(value: $model.size, in: 40...140)
@@ -452,16 +522,16 @@ struct PlaygroundTab: View {
                         }.buttonStyle(Pill(on: yarnOnDesktop)).disabled(!model.enabled)
                     }
                 }
-                .font(.system(size: 12.5))
-                .toggleStyle(.checkbox)
+                .tgControls()
                 .padding(14)
-                .background(RoundedRectangle(cornerRadius: 14).fill(cardBg))
+                .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bg))
+                .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(TG.separator, lineWidth: 1))
                 .frame(width: 310)
             }
             Spacer(minLength: 0)
         }
         .padding(16)
-        .background(pageBg)
+        .background(TG.bg)
         .onAppear { yarnOnDesktop = overlay.yarn.present }
     }
 }
@@ -510,6 +580,9 @@ struct WorkshopTab: View {
     @ObservedObject var model: Model
     @StateObject var stage = Stage()
     @State private var subTab = 0
+    /// Measured so the settings card can take the leftover height and scroll,
+    /// instead of growing down over the gallery.
+    @State private var galleryHeight: CGFloat = 286
     @State private var confirmDelete: Style?
     /// The gallery search text.
     @State private var search = ""
@@ -517,6 +590,15 @@ struct WorkshopTab: View {
     @State private var group: AnimalGroup?
 
     var body: some View {
+        // The hosting view can propose an unbounded height. Without a measured
+        // height the settings card grows with its content and covers the gallery.
+        GeometryReader { geo in
+        let top = max(240, geo.size.height - 32 - 10 - galleryHeight)
+        // Keep the action labels above the gallery when the window is short.
+        let stageH = min(CGFloat(310), max(CGFloat(180), top - 80))
+        // Wrapped group chips make the gallery taller. Shorten the grid so the
+        // settings card still has room for the pointer help text.
+        let gridH: CGFloat = geo.size.height < 680 ? 88 : 100
         VStack(spacing: 10) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 10) {
@@ -524,9 +606,9 @@ struct WorkshopTab: View {
                         ZStack {
                             Ellipse().fill(Color.black.opacity(0.055)).frame(width: 300, height: 120).offset(y: 72)
                             StageView(stage: stage, model: model).frame(width: 420, height: 380).offset(y: -18)
-                        }.frame(maxWidth: .infinity).frame(height: 310).clipped()
+                        }.frame(maxWidth: .infinity).frame(height: stageH).clipped()
                         HStack(spacing: 6) {
-                            Text("拖拽旋转朝向").font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text("拖拽旋转朝向").font(.system(size: 12)).foregroundStyle(TG.secondary)
                             Button("显示骨骼") { stage.bones.toggle() }.buttonStyle(Pill(on: stage.bones)).disabled(model.current.animal == .picture)
                         }
                     }
@@ -542,74 +624,100 @@ struct WorkshopTab: View {
                         Text("捏脸外观 · Style").tag(0)
                         Text("光标行为 · Cursor").tag(1)
                     }.pickerStyle(.segmented).labelsHidden()
+                    // A scroll view otherwise keeps its content height, and the
+                    // card then clips the lower labels instead of scrolling them.
                     ScrollView {
                         Group {
                             if subTab == 0 { StyleEditor(model: model) }
                             else { CursorSettings(model: model) }
-                        }.padding(14)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .tint(TG.accent)
                     }
-                    .background(RoundedRectangle(cornerRadius: 14).fill(cardBg))
-                }.frame(width: 330)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: max(160, top - 56))
+                    .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bg))
+                    .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(TG.separator, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: TG.radius))
+                    .clipped()
+                }
+                .frame(width: 330, height: top, alignment: .top)
+                .clipped()
             }
+            .frame(height: top, alignment: .top)
+            .clipped()
 
-            gallery
+            gallery(gridHeight: gridH)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: GalleryHeightKey.self, value: g.size.height)
+                })
+                .onPreferenceChange(GalleryHeightKey.self) { galleryHeight = $0 }
         }
         .padding(16)
-        .background(pageBg)
+        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+        .clipped()
+        .background(TG.bg)
         .confirmationDialog("确定删除「\(confirmDelete?.displayName ?? "")」？", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
             Button("删除自定义样式", role: .destructive) { if let s = confirmDelete { model.remove(s) }; confirmDelete = nil }
         } message: { Text("删除后无法恢复。") }
+        }
     }
 
     /// The gallery. With 86 characters a single scrolling strip is unusable, so the
     /// gallery is a searchable, grouped grid instead.
-    private var gallery: some View {
+    private func gallery(gridHeight: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("\(Style.builtins.count) 个内置预设 & 自定义角色").font(.system(size: 12.5, weight: .bold))
+                TGSectionTitle("\(Style.builtins.count) 个角色")
                 Spacer()
                 Button("随机惊喜") { model.add(.random()) }.buttonStyle(Pill())
                 Button("复制当前角色") { model.duplicate() }.buttonStyle(Pill())
-                if !model.current.isBuiltin { Button("删除") { confirmDelete = model.current }.buttonStyle(Pill()) }
+                if !model.current.isBuiltin { Button("删除") { confirmDelete = model.current }.buttonStyle(Pill(danger: true)) }
             }
             // Search: the fastest way to reach one of many characters.
             HStack(spacing: 6) {
                 Image(nsImage: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "") ?? NSImage())
-                    .resizable().frame(width: 13, height: 13).foregroundStyle(.secondary)
+                    .resizable().frame(width: 13, height: 13).foregroundStyle(TG.secondary)
                 TextField("搜索角色名称…", text: $search)
                     .textFieldStyle(.plain)
-                    .frame(height: 24)
+                    .font(.system(size: 13))
+                    .frame(height: 28)
                 if !search.isEmpty { Button("清除") { search = "" }.buttonStyle(Pill()) }
             }
-            .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 8).fill(cardBg))
+            .padding(.horizontal, 10).padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bgOver))
 
-            // Group filters. The counts keep the tabs honest about what is inside.
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    ForEach(AnimalGroup.allCases) { g in
-                        let n = galleryItems.filter { $0.group == g }.count
-                        if n > 0 {
-                            Button { group = g } label: {
-                                Text("\(g.label) \(n)").font(.system(size: 11.5, weight: group == g ? .bold : .medium))
-                                    .padding(.horizontal, 9).frame(height: 24)
-                                    .background(Capsule().fill(group == g ? gold : cardBg))
-                            }.buttonStyle(.plain)
-                        }
+            // Group filters wrap onto the next line, so the last chip is never
+            // left half-visible in a horizontal scroller. 全部 stays first.
+            Flow(gap: 5, centered: false) {
+                Button { group = nil } label: {
+                    Text("全部 \(galleryItems.count)").font(.system(size: 12, weight: group == nil ? .semibold : .medium))
+                        .foregroundStyle(group == nil ? Color.white : TG.link)
+                        .padding(.horizontal, 9).frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: TG.radius).fill(group == nil ? TG.accent : TG.bgOver))
+                }.buttonStyle(.plain)
+                ForEach(AnimalGroup.allCases) { g in
+                    let n = galleryItems.filter { $0.group == g }.count
+                    if n > 0 {
+                        Button { group = g } label: {
+                            Text("\(g.label) \(n)").font(.system(size: 12, weight: group == g ? .semibold : .medium))
+                                .foregroundStyle(group == g ? Color.white : TG.link)
+                                .padding(.horizontal, 9).frame(height: 26)
+                                .background(RoundedRectangle(cornerRadius: TG.radius).fill(group == g ? TG.accent : TG.bgOver))
+                        }.buttonStyle(.plain)
                     }
-                    Button { group = nil } label: {
-                        Text("全部 \(galleryItems.count)").font(.system(size: 11.5, weight: group == nil ? .bold : .medium))
-                            .padding(.horizontal, 9).frame(height: 24)
-                            .background(Capsule().fill(group == nil ? gold : cardBg))
-                    }.buttonStyle(.plain)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             // The grid: a fixed column count, so every character gets the same cell
             // and the whole set can be scanned at a glance.
             let items = filteredItems
             if items.isEmpty {
-                Text("没有匹配「\(search)」的角色").font(.system(size: 12)).foregroundStyle(.secondary).padding(.vertical, 12)
+                Text("没有匹配「\(search)」的角色").font(.system(size: 13)).foregroundStyle(TG.secondary).padding(.vertical, 12)
             } else {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
@@ -617,16 +725,21 @@ struct WorkshopTab: View {
                             Button { model.selected = s.id } label: {
                                 VStack(spacing: 2) {
                                     Image(nsImage: Thumbs.image(s)).frame(width: 66, height: 58)
-                                    Text(s.shortName).font(.system(size: 10, weight: s.id == model.selected ? .bold : .regular)).lineLimit(1).frame(width: 66)
+                                    Text(s.shortName).font(.system(size: 10, weight: s.id == model.selected ? .semibold : .regular))
+                                        .foregroundStyle(s.id == model.selected ? TG.link : TG.text)
+                                        .lineLimit(1).frame(width: 66)
                                 }.padding(.vertical, 4).padding(.horizontal, 3)
-                                .background(RoundedRectangle(cornerRadius: 10).fill(s.id == model.selected ? gold.opacity(0.45) : cardBg)).contentShape(Rectangle())
+                                .background(RoundedRectangle(cornerRadius: TG.radius).fill(s.id == model.selected ? TG.lightHover : TG.bgOver))
+                                .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(s.id == model.selected ? TG.accent : Color.clear, lineWidth: 1.5))
+                                .contentShape(Rectangle())
                             }.buttonStyle(.plain).id(s.id)
                         }
                     }.padding(.bottom, 4)
                 }
-                .frame(height: 178)
+                .frame(height: gridHeight)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The styles shown in the gallery: the user's own first, then the built-ins.
@@ -653,20 +766,20 @@ struct StyleEditor: View {
     private func slider(_ t: String, _ k: WritableKeyPath<Style, Float>, _ r: ClosedRange<Float>) -> some View {
         HStack { Text(t).frame(width: 82, alignment: .leading); Slider(value: bind(k), in: r) }
     }
-    private func title(_ t: String) -> some View { Text(t).font(.system(size: 12, weight: .bold)).padding(.top, 6) }
+    private func title(_ t: String) -> some View { TGSectionTitle(t) }
 
     var body: some View {
         let s = model.current, pic = s.animal == .picture
         VStack(alignment: .leading, spacing: 8) {
-            HStack { Text("名称"); TextField("角色名", text: bind(\.name)).textFieldStyle(.roundedBorder) }
-            if s.isBuiltin { Text("修改任意参数将自动创建你的专属副本并实时应用。").font(.system(size: 11)).foregroundStyle(.secondary) }
+            HStack { Text("名称"); TextField("角色名", text: bind(\.name)).tgField() }
+            if s.isBuiltin { TGNote("修改任意参数将自动创建你的专属副本并实时应用。") }
             Picker("物种", selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 }; $0.tailKind = .auto; $0.crest = .auto; $0.pattern = a.profile.pattern; $0.nose = a.profilePatternNeedsNose } })) {
                 ForEach(Animal.allCases) { Text($0.label).tag($0) }
             }
             if pic {
                 HStack {
                     Text("Emoji")
-                    TextField("🐸", text: Binding(get: { s.emoji }, set: { v in model.edit { $0.emoji = v.last.map(String.init) ?? ""; $0.imageFile = nil } })).textFieldStyle(.roundedBorder).frame(width: 60)
+                    TextField("🐸", text: Binding(get: { s.emoji }, set: { v in model.edit { $0.emoji = v.last.map(String.init) ?? ""; $0.imageFile = nil } })).tgField().frame(width: 60)
                     Spacer()
                     Button("打开表情面板") { NSApp.orderFrontCharacterPalette(nil) }
                 }
@@ -685,62 +798,62 @@ struct StyleEditor: View {
                     title("鱼鳍与体型")
                     slider("背鳍高度", \.ears, 0.5...1.6)
                     slider("尾鳍大小", \.tail, 0.6...1.5)
-                    Text("鱼的胸鳍与尾鳍由「背鳍高度 / 尾鳍大小」控制。").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("鱼的胸鳍与尾鳍由「背鳍高度 / 尾鳍大小」控制。").font(.system(size: 13)).foregroundStyle(TG.secondary)
                 } else if s.animal == .shark || s.animal == .dolphin {
                     title(s.animal == .shark ? "鲨鱼鳍与体型" : "海豚鳍与体型")
                     slider("圆润体型", \.chub, 0.85...1.3)
                     slider("背鳍与胸鳍", \.ears, 0.6...1.6)
                     slider(s.animal == .shark ? "新月尾鳍" : "水平尾鳍", \.tail, 0.7...1.5)
-                    Text(s.animal == .shark ? "大白鲨的标志性三角背鳍、胸鳍与新月叉尾均支持实时调节。" : "小海豚的微笑长吻、后弯背鳍与水平新月尾鳍均支持实时调节。").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(s.animal == .shark ? "大白鲨的标志性三角背鳍、胸鳍与新月叉尾均支持实时调节。" : "小海豚的微笑长吻、后弯背鳍与水平新月尾鳍均支持实时调节。").font(.system(size: 13)).foregroundStyle(TG.secondary)
                 } else if s.animal == .turtle {
                     title("龟甲与鳍肢")
                     slider("龟甲饱满度", \.chub, 0.9...1.35)
                     slider("桨状前鳍", \.ears, 0.6...1.5)
                     color("龟甲主色", \.accessoryColor)
-                    Text("小海龟的翡翠龟甲使用「龟甲主色」，腹甲与边缘使用「副毛色」。").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("小海龟的翡翠龟甲使用「龟甲主色」，腹甲与边缘使用「副毛色」。").font(.system(size: 13)).foregroundStyle(TG.secondary)
                 } else if s.animal == .seal {
                     title("鳍肢与体型")
                     slider("圆润体型", \.chub, 0.9...1.4)
                     slider("头部比例", \.head, 0.85...1.25)
                     slider("前鳍肢大小", \.ears, 0.6...1.5)
                     slider("后尾鳍大小", \.tail, 0.6...1.5)
-                    Text("小海豹使用柔和斑点毛色、圆润无耳头型与前后鳍肢。").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("小海豹使用柔和斑点毛色、圆润无耳头型与前后鳍肢。").font(.system(size: 13)).foregroundStyle(TG.secondary)
                 } else if s.animal.isCrab {
                     title("蟹壳与螯足")
                     slider("蟹壳宽扁度", \.chub, 0.85...1.3)
                     slider("螯足大小", \.ears, 0.6...1.5)
                     color("螯足颜色", \.accessoryColor)
-                    Text("花蟹的壳与双螯使用「蟹壳宽扁度 / 螯足大小」控制，八条腿向两侧扇形张开。").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("花蟹的壳与双螯使用「蟹壳宽扁度 / 螯足大小」控制，八条腿向两侧扇形张开。").font(.system(size: 13)).foregroundStyle(TG.secondary)
                 } else if s.animal.isFrog {
                     title("蹲踞后腿与体型")
                     slider("圆润体型", \.chub, 0.9...1.35)
                     slider("后腿粗壮度", \.ears, 0.7...1.5)
                     color("腹肚颜色", \.accessoryColor)
-                    Text("绿蛙以蹲踞姿态用巨大的后腿跳跃前进，舌头会弹出。").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("绿蛙以蹲踞姿态用巨大的后腿跳跃前进，舌头会弹出。").font(.system(size: 13)).foregroundStyle(TG.secondary)
                 } else if s.animal.isSquirrel {
                     title("蓬尾与体型")
                     slider("尾巴蓬松", \.fluff, 1.6...3.4)
                     slider("头部比例", \.head, 0.9...1.25)
                     slider("耳朵比例", \.ears, 0.8...1.6)
-                    Text("松鼠以蹲坐姿态抱着大蓬尾，前爪在胸前；尾巴蓬松度可实时调节。").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("松鼠以蹲坐姿态抱着大蓬尾，前爪在胸前；尾巴蓬松度可实时调节。").font(.system(size: 13)).foregroundStyle(TG.secondary)
                 } else if s.animal == .pig {
                     title("猪鼻与体型")
                     slider("圆润体型", \.chub, 0.9...1.4)
                     slider("头部比例", \.head, 0.9...1.25)
                     color("猪鼻颜色", \.accessoryColor)
-                    Text("小猪的扁猪鼻盘与卷尾由「猪鼻颜色 / 圆润体型」控制。").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("小猪的扁猪鼻盘与卷尾由「猪鼻颜色 / 圆润体型」控制。").font(.system(size: 13)).foregroundStyle(TG.secondary)
                 } else if s.animal == .hedgehog {
                     title("背刺与体型")
                     slider("圆润体型", \.chub, 0.9...1.4)
                     slider("背刺高度", \.ears, 0.7...1.6)
                     color("背刺颜色", \.accessoryColor)
-                    Text("小刺猬低伏着身子，背上簌簌的尖刺由「背刺高度」控制。").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("小刺猬低伏着身子，背上簌簌的尖刺由「背刺高度」控制。").font(.system(size: 13)).foregroundStyle(TG.secondary)
                 } else if s.animal.isGiraffe {
                     title("长颈与体型")
                     slider("颈部修长度", \.head, 0.85...1.35)
                     slider("长腿比例", \.ears, 0.7...1.5)
                     color("斑纹与蹄色", \.accessoryColor)
-                    Text("长颈鹿的极长脖子、细长腿与头顶骨角都随「颈部修长度 / 长腿比例」实时变化。").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("长颈鹿的极长脖子、细长腿与头顶骨角都随「颈部修长度 / 长腿比例」实时变化。").font(.system(size: 13)).foregroundStyle(TG.secondary)
                 } else if s.animal.isBird {
                     title(s.animal == .penguin ? "企鹅体型与配色" : (s.animal == .owl ? "猫头鹰羽簇与体型" : "羽冠 · 尾羽 · 体型"))
                     slider("圆润体型", \.chub, 0.9...1.35)
@@ -763,9 +876,9 @@ struct StyleEditor: View {
             }
             title("贴纸描边与台词")
             color("描边颜色", \.outline); slider("描边粗细", \.outlineWidth, 0...2)
-            HStack { Text("叫声气泡"); TextField("MEOW!", text: Binding(get: { s.word }, set: { v in model.edit { $0.word = String(v.prefix(10)) } })).textFieldStyle(.roundedBorder) }
+            HStack { Text("叫声气泡"); TextField("MEOW!", text: Binding(get: { s.word }, set: { v in model.edit { $0.word = String(v.prefix(10)) } })).tgField() }
             color("爱心/星星色", \.accent)
-        }.font(.system(size: 12.5)).frame(maxWidth: .infinity, alignment: .leading)
+        }.tgControls().frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -773,19 +886,30 @@ struct CursorSettings: View {
     @ObservedObject var model: Model
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
-            HStack { Text("宠物尺寸").frame(width: 72, alignment: .leading); Slider(value: $model.size, in: 36...150) }
-            HStack { Text("宠物透明度").frame(width: 72, alignment: .leading); Slider(value: $model.opacity, in: 0.3...1) }
+            sliderRow("宠物尺寸", value: $model.size, range: 36...150)
+            sliderRow("宠物透明度", value: $model.opacity, range: 0.3...1)
             Divider()
-            Text("原始鼠标指针").font(.system(size: 12.5, weight: .bold))
-            HStack { Text("系统指针大小").frame(width: 72, alignment: .leading); Slider(value: $model.pointerSize, in: 1...2.65) }
-            HStack(spacing: 5) {
+            TGSectionTitle("原始鼠标指针")
+            HStack {
+                Text("系统指针大小").lineLimit(1)
+                Spacer(minLength: 8)
+                Text(String(format: "%.2f×", model.pointerSize))
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(TG.link)
+            }
+            Slider(value: $model.pointerSize, in: SystemPointerSize.minimum...SystemPointerSize.maximum) { editing in
+                model.pointerEditing = editing
+                if !editing { model.commitPointerSize() }
+            }
+            .disabled(model.followSystemPointer)
+            Flow(gap: 5, centered: false) {
                 ForEach(SystemPointerSize.steps, id: \.value) { s in
                     Button(s.label) { model.pointerSize = s.value }.buttonStyle(Pill(on: abs(model.pointerSize - s.value) < 0.02))
                 }
             }
+            .disabled(model.followSystemPointer)
             Toggle("跟随系统指针大小", isOn: $model.followSystemPointer)
-            Text("指针大小是 macOS 的系统设置，此处修改会同步到「系统设置 › 辅助功能 › 显示器」；关闭「隐藏系统默认箭头」后即可看到效果。")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+            TGNote("原始鼠标大小默认 1.0，可调范围 0.5 到 10。此处修改会同步到系统指针；关闭「隐藏系统默认箭头」后即可看到效果。跟随系统时只读取系统当前大小，不改写它。")
             Divider()
             Toggle("隐藏系统默认箭头", isOn: $model.hidePointer)
             Toggle("点击位置显示圆点", isOn: $model.showDot).disabled(!model.hidePointer)
@@ -795,13 +919,24 @@ struct CursorSettings: View {
             Toggle("桌面宠物显示骨骼", isOn: $model.showBones)
             Divider()
             Toggle("启用互动音效", isOn: Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) }))
-            HStack { Text("音量").frame(width: 56, alignment: .leading); Slider(value: $model.soundVolume, in: 0...1) { if !$0 { model.sound(.meow) } } }.disabled(!model.sounds)
+            HStack(spacing: 8) {
+                Text("音量").lineLimit(1).fixedSize()
+                Slider(value: $model.soundVolume, in: 0...1) { if !$0 { model.sound(.meow) } }
+            }.disabled(!model.sounds)
             Divider()
             Toggle("开机自动启动", isOn: Binding(get: { model.atLogin }, set: { model.atLogin = $0 }))
-            if let e = model.loginError { Text(e).font(.system(size: 11)).foregroundStyle(.red) }
+            if let e = model.loginError { Text(e).font(.system(size: 13)).foregroundStyle(TG.danger) }
             Divider()
-            Text("快捷键：⌃⌥⌘C 可全局快速暂停/恢复桌面宠物。").font(.system(size: 11.5)).foregroundStyle(.secondary)
-        }.font(.system(size: 12.5)).toggleStyle(.checkbox).frame(maxWidth: .infinity, alignment: .leading)
+            TGNote("快捷键：⌃⌥⌘C 可全局快速暂停/恢复桌面宠物。")
+        }.tgControls().frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A label that stays on one line, with the slider taking the rest of the row.
+    private func sliderRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        HStack(spacing: 8) {
+            Text(title).lineLimit(1).fixedSize()
+            Slider(value: value, in: range)
+        }
     }
 }
 
@@ -886,16 +1021,16 @@ struct MechanismTab: View {
             // Left: centered preview stage + 24-frame timeline controls
             VStack(spacing: 12) {
                 ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.75))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.black.opacity(0.08), lineWidth: 1))
+                    RoundedRectangle(cornerRadius: TG.radius).fill(TG.stage)
+                        .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(TG.separator, lineWidth: 1))
                     ZStack {
                         Ellipse().fill(Color.black.opacity(0.06)).frame(width: 280, height: 112).offset(y: 78)
                         MechanismStageView(model: model, state: state).frame(width: 440, height: 400).offset(y: -12)
                     }.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
 
                     HStack(spacing: 10) {
-                        Text(state.mechAct.label).font(.system(size: 13, weight: .bold))
-                        Text("第 \(state.mechFrame + 1) / 24 帧").font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                        Text(state.mechAct.label).font(.system(size: 14, weight: .semibold)).foregroundStyle(TG.text)
+                        Text("第 \(state.mechFrame + 1) / 24 帧").font(.system(size: 12, design: .monospaced)).foregroundStyle(TG.secondary)
                         Spacer()
                         HStack(spacing: 8) {
                             Label("脊柱", systemImage: "circle.fill").foregroundStyle(Color(nsColor: NSColor(hex: "F2545B")))
@@ -908,7 +1043,7 @@ struct MechanismTab: View {
                 // 24-frame scrubber & playback bar
                 VStack(spacing: 10) {
                     HStack(spacing: 10) {
-                        Text("24 帧进度").font(.system(size: 12, weight: .medium))
+                        Text("24 帧进度").font(.system(size: 13, weight: .medium)).foregroundStyle(TG.text)
                         Slider(value: Binding(get: { Double(state.mechFrame) }, set: {
                             state.mechPlaying = false
                             state.mechFrame = Int($0.rounded())
@@ -929,21 +1064,23 @@ struct MechanismTab: View {
                         }.buttonStyle(Pill())
                         Divider().frame(height: 18)
                         ForEach([Float(0.25), 0.5, 1.0], id: \.self) { spd in
-                            Button(spd == 1.0 ? "1x" : "\(spd)x") { state.mechSpeed = spd }
+                            Button(spd == 1.0 ? "1x" : (spd == 0.5 ? "0.5x" : "0.25x")) { state.mechSpeed = spd }
                                 .buttonStyle(Pill(on: abs(state.mechSpeed - spd) < 0.01))
                         }
                         Spacer()
-                        Toggle("显示骨骼", isOn: $state.mechBones).toggleStyle(.checkbox).font(.system(size: 12.5, weight: .medium))
+                        Toggle("显示骨骼", isOn: $state.mechBones)
                     }
                 }
+                .tgControls()
                 .padding(14)
-                .background(RoundedRectangle(cornerRadius: 14).fill(cardBg))
+                .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bg))
+                .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(TG.separator, lineWidth: 1))
             }.frame(maxWidth: .infinity)
 
             // Right: 20-action selector + 3×3 compass wheel
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("20 种动作状态").font(.system(size: 13, weight: .bold))
+                    TGSectionTitle("动作")
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                         ForEach(Act.featured) { a in
                             Button {
@@ -951,19 +1088,21 @@ struct MechanismTab: View {
                                 model.sound(a)
                             } label: {
                                 Text(a.label)
-                                    .font(.system(size: 11, weight: state.mechAct == a ? .semibold : .regular))
+                                    .font(.system(size: 12, weight: state.mechAct == a ? .semibold : .regular))
+                                    .foregroundStyle(state.mechAct == a ? Color.white : TG.link)
                                     .lineLimit(1)
-                                    .frame(maxWidth: .infinity).frame(height: 26)
-                                    .background(RoundedRectangle(cornerRadius: 7).fill(state.mechAct == a ? gold : Color.white.opacity(0.8)))
+                                    .frame(maxWidth: .infinity).frame(height: 28)
+                                    .background(RoundedRectangle(cornerRadius: TG.radius).fill(state.mechAct == a ? TG.accent : TG.bgOver))
                             }.buttonStyle(.plain)
                         }
                     }
                 }
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 14).fill(cardBg))
+                .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bg))
+                .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(TG.separator, lineWidth: 1))
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("3×3 朝向方向盘").font(.system(size: 13, weight: .bold))
+                    TGSectionTitle("朝向")
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 6), count: 3), spacing: 6) {
                         ForEach(0..<9, id: \.self) { idx in
                             let item = compassAngles[idx]
@@ -972,20 +1111,21 @@ struct MechanismTab: View {
                                 state.mechHeading = item.1
                             } label: {
                                 Text(item.0)
-                                    .font(.system(size: 15, weight: .bold))
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(selected ? Color.white : TG.link)
                                     .frame(width: 44, height: 34)
-                                    .background(RoundedRectangle(cornerRadius: 8).fill(selected ? gold : Color.white))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black.opacity(0.1), lineWidth: 1))
+                                    .background(RoundedRectangle(cornerRadius: TG.radius).fill(selected ? TG.accent : TG.bgOver))
                             }.buttonStyle(.plain)
                         }
                     }
                 }
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 14).fill(cardBg))
+                .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bg))
+                .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(TG.separator, lineWidth: 1))
             }.frame(width: 310)
         }
         .padding(16)
-        .background(pageBg)
+        .background(TG.bg)
     }
 }
 
@@ -996,6 +1136,10 @@ struct SpriteSheetTab: View {
     @ObservedObject var state: ControlCenterState
     @State private var renderedFrames: [NSImage] = []
     @State private var exportNotice: String?
+    @State private var generating = false
+    @State private var exporting = false
+    @State private var generation = 0
+    @State private var sheetWork: DispatchWorkItem?
 
     private let headingOptions: [(String, Float)] = [
         ("默认左前 (-132°)", -2.3),
@@ -1016,18 +1160,18 @@ struct SpriteSheetTab: View {
                     ForEach(headingOptions, id: \.1) { opt in Text(opt.0).tag(opt.1) }
                 }.frame(width: 170)
 
-                Toggle("包含骨骼层", isOn: $state.sheetBones).toggleStyle(.checkbox).font(.system(size: 12.5))
+                Toggle("包含骨骼层", isOn: $state.sheetBones)
 
                 Spacer()
 
-                Button("导出 24 帧透明 PNG 精灵图") {
-                    if let url = Still.exportSpriteSheet(model.current, act: state.sheetAct, heading: state.sheetHeading, bones: state.sheetBones) {
-                        exportNotice = "已导出：\(url.lastPathComponent)"
-                    }
-                }.buttonStyle(Pill(on: true))
+                Button(exporting ? "正在导出…" : "导出 24 帧透明 PNG 精灵图") {
+                    exportSheet()
+                }.buttonStyle(Pill(on: true)).disabled(exporting)
             }
+            .tgControls()
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 12).fill(cardBg))
+            .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bg))
+            .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(TG.separator, lineWidth: 1))
 
             if let notice = exportNotice {
                 HStack {
@@ -1035,6 +1179,8 @@ struct SpriteSheetTab: View {
                     Text(notice).font(.system(size: 12))
                     Spacer()
                 }.padding(.horizontal, 4)
+            } else if generating && renderedFrames.isEmpty {
+                TGNote("正在生成 24 帧预览…")
             }
 
             ScrollView {
@@ -1045,8 +1191,8 @@ struct SpriteSheetTab: View {
                         } label: {
                             VStack(spacing: 4) {
                                 ZStack(alignment: .topLeading) {
-                                    RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.85))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.black.opacity(0.08), lineWidth: 1))
+                                    RoundedRectangle(cornerRadius: TG.radius).fill(TG.stage)
+                                        .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(TG.separator, lineWidth: 1))
                                     Image(nsImage: renderedFrames[idx])
                                         .resizable()
                                         .scaledToFit()
@@ -1054,7 +1200,8 @@ struct SpriteSheetTab: View {
                                     Text("#\(idx + 1)")
                                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                         .padding(.horizontal, 5).padding(.vertical, 2)
-                                        .background(Capsule().fill(Color.black.opacity(0.08)))
+                                        .foregroundStyle(TG.link)
+                                        .background(RoundedRectangle(cornerRadius: 6).fill(TG.lightHover))
                                         .padding(5)
                                 }.frame(height: 118)
                             }
@@ -1065,21 +1212,78 @@ struct SpriteSheetTab: View {
                 }
             }
 
-            Text("提示：点击任意帧即可跳转到「骨骼与机制」对应帧进行单帧检查；导出为 6×4 透明背景 PNG。").font(.system(size: 11.5)).foregroundStyle(.secondary)
+            TGNote("点击任意帧即可跳转到「骨骼与机制」对应帧进行单帧检查；导出为 6×4 透明背景 PNG。")
         }
         .padding(16)
-        .background(pageBg)
+        .background(TG.bg)
         .onAppear { regenerate() }
         .onChange(of: state.sheetAct) { _, _ in regenerate() }
         .onChange(of: state.sheetHeading) { _, _ in regenerate() }
         .onChange(of: state.sheetBones) { _, _ in regenerate() }
         .onChange(of: model.selected) { _, _ in regenerate() }
         .onChange(of: model.custom) { _, _ in regenerate() }
+        .onDisappear { sheetWork?.cancel() }
+    }
+
+    private func sheetKey(_ style: Style) -> String {
+        "\(style)|\(state.sheetAct.rawValue)|\(state.sheetHeading)|\(state.sheetBones)"
     }
 
     private func regenerate() {
         let style = model.current
-        let imgs = Still.frames(style, act: state.sheetAct, heading: state.sheetHeading, count: 24, scale: 0.75, bones: state.sheetBones)
-        renderedFrames = imgs.map { NSImage(cgImage: $0, size: NSSize(width: 140, height: 128)) }
+        let key = sheetKey(style)
+        if let cached = SheetCache.frames(for: key) {
+            sheetWork?.cancel()
+            renderedFrames = cached
+            generating = false
+            return
+        }
+        generation += 1
+        let token = generation
+        generating = true
+        sheetWork?.cancel()
+        let act = state.sheetAct, heading = state.sheetHeading, bones = state.sheetBones
+        let work = DispatchWorkItem {
+            let imgs = Still.frames(style, act: act, heading: heading, count: 24, scale: 0.75, bones: bones)
+            let frames = imgs.map { NSImage(cgImage: $0, size: NSSize(width: 140, height: 128)) }
+            DispatchQueue.main.async {
+                guard token == generation else { return }
+                SheetCache.store(frames, for: key)
+                renderedFrames = frames
+                generating = false
+            }
+        }
+        sheetWork = work
+        // The emoji sticker draws with AppKit, which stays on the main thread.
+        if style.animal == .picture { DispatchQueue.main.async(execute: work) }
+        else { DispatchQueue.global(qos: .userInitiated).async(execute: work) }
     }
+
+    private func exportSheet() {
+        let style = model.current
+        guard let url = Still.chooseSpriteSheetURL(style, act: state.sheetAct) else { return }
+        exporting = true
+        exportNotice = nil
+        let act = state.sheetAct, heading = state.sheetHeading, bones = state.sheetBones
+        let finish: (Bool) -> Void = { ok in
+            exporting = false
+            exportNotice = ok ? "已导出：\(url.lastPathComponent)" : "导出失败"
+        }
+        if style.animal == .picture {
+            finish(Still.writeSpriteSheet(style, act: act, heading: heading, bones: bones, to: url))
+        } else {
+            DispatchQueue.global(qos: .userInitiated).async {
+                let ok = Still.writeSpriteSheet(style, act: act, heading: heading, bones: bones, to: url)
+                DispatchQueue.main.async { finish(ok) }
+            }
+        }
+    }
+}
+
+/// Last sprite-sheet preview, so leaving the page and coming back does not redraw 24 frames.
+private enum SheetCache {
+    private static var key = ""
+    private static var images: [NSImage] = []
+    static func frames(for k: String) -> [NSImage]? { k == key && !images.isEmpty ? images : nil }
+    static func store(_ frames: [NSImage], for k: String) { key = k; images = frames }
 }

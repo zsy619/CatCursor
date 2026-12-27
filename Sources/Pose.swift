@@ -1429,7 +1429,10 @@ final class Animator {
             let stand = (legLen - 1) * 20
             p.hip = V3(-8 * bodyLen, 0, 30 + stand)
             p.chest = V3(6 * bodyLen, 0, 40 + stand)
-            p.head = V3(14 * bodyLen, 0, 54 + stand + (neckLen - 1) * 24)
+            // The head clears the chest by the length of the neck, so a swan
+            // shows a neck and a sparrow does not.
+            let neckGap = catalogProfile.neckGap
+            p.head = V3(14 * bodyLen, 0, 54 + stand + neckGap)
             p.headPitch = 0.04
             let bodyGirth = min(girth, 1.18)
             p.hipR = 12.4 * bodyGirth; p.chestR = 12.8 * bodyGirth
@@ -1442,7 +1445,12 @@ final class Animator {
                 // whole animal into one upright column.
                 p.hip = V3(-18 * bodyLen, 0, 24 + stand)
                 p.chest = V3(10 * bodyLen, 0, 28 + stand)
-                p.head = V3(16 * bodyLen, 0, 70 + stand + (neckLen - 1) * 28)
+                // The neck rises in an S from the chest, so the head is set
+                // well above the body and the neck reads as a neck. The gap
+                // between the chest and the head has to clear the chest's
+                // own thickness, or the neck is hidden behind the head.
+                let birdGap = max(0, (neckLen - 1.6) * 30)
+                p.head = V3(16 * bodyLen, 0, 62 + stand + birdGap)
                 p.headPitch = 0.02
                 p.hipR = 13.2 * bodyGirth; p.chestR = 11.6 * bodyGirth
                 p.hl = V3(-6, 6.5, 5); p.hr = V3(-6, -6.5, 5)
@@ -1453,7 +1461,12 @@ final class Animator {
             // A heavy body has to sit higher, or the belly swallows the legs.
             let stand = (legLen - 1) * 22 + max(0, min(girth, 1.20) - 1.0) * 10 + (legLen < 0.75 ? 14 : 0)
             p.hip = V3(-17 * bodyLen, 0, 30 + stand); p.chest = V3(11 * bodyLen, 0, 31 + stand)
-            p.head = V3(23 * bodyLen, 0, 54 + stand + (neckLen - 1) * 20)
+            // The head has to clear the chest by the length of the neck, or
+            // the neck is hidden behind the head and the animal has no neck
+            // at all. The head's own radius is what it has to clear, so a
+            // big-headed animal needs a higher head to show the same neck.
+            let neckGap = catalogProfile.neckGap
+            p.head = V3(23 * bodyLen, 0, 54 + stand + neckGap)
             p.headPitch = 0.24
             // Keep the torso from swelling so far that it swallows the legs.
             let bodyGirth = min(girth, 1.20)
@@ -1508,6 +1521,17 @@ final class Animator {
                 p.hl = V3(-8, 11.0, 5); p.hr = V3(-8, -11.0, 5)
                 p.fl = V3(11, 4.0, 36); p.fr = V3(11, -4.0, 36)
                 p.tailUp = -0.78; p.tailCurl = 0.01
+            } else if catalogGait == .hop && catalogProfile.ears == .bigEars && catalogProfile.bodyLen < 0.9 {
+                // A jerboa hops on its hind legs, with the small forepaws
+                // held up in front of its chest like a kangaroo's. A rabbit
+                // hops too, but on all four feet.
+                p.hip = V3(-8, 0, 30 + stand); p.chest = V3(0, 0, 50 + stand)
+                p.head = V3(8, 0, 68 + stand + (neckLen - 1) * 12)
+                p.headPitch = 0.04
+                p.hipR = 11.0; p.chestR = 9.0
+                p.hl = V3(-7, 9.0, 5); p.hr = V3(-7, -9.0, 5)
+                p.fl = V3(10, 3.5, 34); p.fr = V3(10, -3.5, 34)
+                p.tailUp = -0.62; p.tailCurl = 0.02
             }
         }
         // The gait decides the motion.

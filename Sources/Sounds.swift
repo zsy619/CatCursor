@@ -28,9 +28,23 @@ final class Sounds {
     /// For the tests: loads and plays every sound silently, and returns the ones that failed.
     func broken() -> [String] { queue.sync { Self.names.filter { !start($0, 0) } } }
 
+    /// Bundled apps keep sounds in Resources/Sounds. A raw binary can still
+    /// find the project's Sounds folder beside the executable or in the working directory.
+    private static func url(_ n: String) -> URL? {
+        if let u = Bundle.main.url(forResource: n, withExtension: "wav", subdirectory: "Sounds") { return u }
+        let name = "\(n).wav"
+        let exe = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.deletingLastPathComponent()
+        let candidates = [
+            exe.appendingPathComponent("Sounds/\(name)"),
+            exe.deletingLastPathComponent().appendingPathComponent("Sounds/\(name)"),
+            URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Sounds/\(name)")
+        ]
+        return candidates.first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
     private func start(_ n: String, _ volume: Float) -> Bool {
         if players[n] == nil {
-            guard let u = Bundle.main.url(forResource: n, withExtension: "wav", subdirectory: "Sounds") else { return false }
+            guard let u = Self.url(n) else { return false }
             players[n] = (0..<(n.hasPrefix("tap") ? 4 : 1)).compactMap { _ in try? AVAudioPlayer(contentsOf: u) }
         }
         guard let l = players[n], let p = l.first(where: { !$0.isPlaying }) ?? l.first else { return false }
