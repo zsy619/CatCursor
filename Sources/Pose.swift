@@ -1612,6 +1612,15 @@ final class Animator {
             p.hr = V3(p.hr.x + hr0.x, p.hr.y - rollBack, p.hr.z + hr0.z)
             p.tailSide = roll * 0.3
             p.squash = roll * 0.03
+            if catalogAspect == .bird {
+                // A wading bird lifts its head with every step and holds it
+                // still in between, which is what makes a duck look like a
+                // duck rather than a ball on a stick.
+                let step = max(0, sin(w))
+                p.head.z += step * 4.0
+                p.head.x += step * 1.6
+                p.headPitch -= step * 0.12
+            }
         case .slither:
             // An S-wave runs from the head down the body.
             let a = sin(w * 2) * 5.5
@@ -1659,10 +1668,30 @@ final class Animator {
             p.squash = beat * 0.03
         case .pulse:
             // A bell contracts and relaxes.
-            let pulse = sin(w * 2)
-            p.chest.z += pulse * 3.5; p.hip.z += pulse * 2.0
-            p.squash = pulse * 0.14
-            p.head.z += pulse * 1.5
+            //
+            // An octopus works differently: it fills its mantle with water and
+            // then pushes the water out through a funnel, which is what sends
+            // it backwards through the sea. So the animal gathers itself,
+            // squashes hard, and shoots backwards.
+            if catalogAspect == .cephalopod {
+                // The jet: the body contracts and the animal is pushed back.
+                let jet = max(0, sin(w))
+                p.squash = -jet * 0.22
+                p.chest.z += jet * 2.0; p.hip.z += jet * 1.2
+                p.chest.x -= jet * 7.0; p.hip.x -= jet * 6.0
+                p.head.x -= jet * 8.0
+                // The arms stream backwards as the water goes out.
+                p.fl = V3(6 - jet * 5, 8, 8 + jet * 2)
+                p.fr = V3(6 - jet * 5, -8, 8 + jet * 2)
+                p.hl = V3(-6 - jet * 5, 8, 8 + jet * 2)
+                p.hr = V3(-6 - jet * 5, -8, 8 + jet * 2)
+                p.tailSide = sin(w * 2) * 0.2
+            } else {
+                let pulse = sin(w * 2)
+                p.chest.z += pulse * 3.5; p.hip.z += pulse * 2.0
+                p.squash = pulse * 0.14
+                p.head.z += pulse * 1.5
+            }
         case .swim:
             // A horizontal S-wave, the same idea as the fish but slower.
             let a = sin(w * 1.6) * 4.0
