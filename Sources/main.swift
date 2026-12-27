@@ -164,6 +164,7 @@ if args.contains("--pointersize") { PointerSizeCheck.run(); exit(0) }
 if args.contains("--layoutcheck") { exit(LayoutCheck.run() ? 0 : 1) }
 if args.contains("--framingcheck") { exit(FramingCheck.run() ? 0 : 1) }
 if args.contains("--anatomy") { exit(AnatomyCheck.check() ? 0 : 1) }
+if args.contains("--undulate") { exit(UndulateCheck.check() ? 0 : 1) }
 if let i = args.firstIndex(of: "--bench"), args.count > i + 1 {
     exit(RenderBench.run(Int(args[i + 1]) ?? 40) ? 0 : 1)
 }

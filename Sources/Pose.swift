@@ -1346,7 +1346,13 @@ final class Animator {
     private func catalogTarget() -> Pose {
         var p = Pose()
         let w: Float = phase * 2 * .pi
-        let breathe = sin(time * 2.3)
+        // A small animal breathes faster than a large one: a mouse's chest
+        // moves several times a second and an elephant's a fraction of a
+        // time. The rate is scaled by the animal's own size, so the breathing
+        // is what tells a mouse from a cow even when they stand still.
+        let bodyScale = max(0.35, min(1.6, (catalogProfile.legLen + catalogProfile.bodyLen + catalogProfile.girth) / 3))
+        let breatheRate: Float = 2.3 / bodyScale
+        let breathe = sin(time * breatheRate)
         // The profile's proportions scale the body: how long it is, how thick it is,
         // how high the neck rides and how long the legs are.
         let bodyLen = catalogProfile.bodyLen, girth = catalogProfile.girth

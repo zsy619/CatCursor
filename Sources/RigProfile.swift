@@ -48,6 +48,30 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         // An insect has a small thorax and a longer abdomen.
         P(pose.hip, hr * 1.05, pose.hip + V3(3, 0, 0), hr * 0.95, .body, k: 3.2, up: dorsal)
         P(pose.chest, cr * 0.82, pose.chest + V3(2, 0, 0), cr * 0.78, .body, k: 2.8, up: dorsal)
+    } else if prof.aspect == .fish && !prof.extras.contains(.upright) && prof.undulation > 0 {
+        // A fish's body is a curve, not a cylinder. The wave runs from the
+        // head back to the tail, so the tail does the moving and the head
+        // leads, which is what makes a fish look like it is swimming rather
+        // than sliding.
+        let wave = prof.spineWave(phase)
+        let base = [pose.hip, simd_mix(pose.hip, pose.chest, V3(repeating: 0.5)), pose.chest]
+        let pts = wave.points(base, 9)
+        for i in 0..<(pts.count - 1) {
+            let t0 = Float(i) / Float(pts.count - 1), t1 = Float(i + 1) / Float(pts.count - 1)
+            P(pts[i], mix(hr, cr, t0), pts[i + 1], mix(hr, cr, t1), .body, k: 4.5, up: dorsal, t0: t0, t1: t1)
+        }
+    } else if prof.aspect == .serpent && prof.undulation > 0.5 {
+        // A snake's body is one long curve, and the wave runs along it from
+        // the head back to the tail. Drawing it as a single straight capsule
+        // gives a rigid tube, which is the one thing a snake never is.
+        let wave = prof.spineWave(phase)
+        let base = [pose.hip, simd_mix(pose.hip, pose.chest, V3(repeating: 0.5)), pose.chest]
+        let pts = wave.points(base, 11)
+        for i in 0..<(pts.count - 1) {
+            let t0 = Float(i) / Float(pts.count - 1), t1 = Float(i + 1) / Float(pts.count - 1)
+            let r0 = mix(hr, cr, t0), r1 = mix(hr, cr, t1)
+            P(pts[i], r0, pts[i + 1], r1, .body, k: 5.5, up: dorsal, t0: t0, t1: t1)
+        }
     } else {
         P(pose.hip, hr, pose.chest, cr, .body, k: 0, up: dorsal)
     }
@@ -442,16 +466,21 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             }
         } else {
             // Catalogue fish end in a fan-shaped caudal fin, not a mammal tail.
+            // The fin is carried on the end of the wave, so the body and the
+            // tail move as one curve instead of the tail swinging on its own.
+            let wave = prof.spineWave(phase)
             let base = pose.hip + pose.tailBase
             let sway = pose.tailSide * 8
             let spread: Float = 22 * prof.tailLen
             let len: Float = 26 * prof.tailLen
             let ped = base + V3(-8, sway * 0.4, 1)
             P(base, 6.5 * s.chub, ped, 4.4 * s.chub, .tail, k: 2.5)
-            P(ped, 4.4 * s.chub, ped + V3(-len, sway, spread), 2.0, .fin, k: 1.8, up: V3(0, 0, 1))
-            P(ped, 4.4 * s.chub, ped + V3(-len * 0.92, sway * 0.8, -spread * 0.85), 2.0, .fin, k: 1.8, up: V3(0, 0, 1))
-            P(ped, 4.4 * s.chub, ped + V3(-len * 1.02, sway, spread * 0.08), 2.2, .fin, k: 1.8, up: V3(0, 0, 1))
-            tailPts.append((ped + V3(-len, sway, spread), 2.0, 1))
+            // The fin sits where the wave has carried the end of the body.
+            let finSway = wave.offset(-0.35) + sway
+            P(ped, 4.4 * s.chub, ped + V3(-len, finSway, spread), 2.0, .fin, k: 1.8, up: V3(0, 0, 1))
+            P(ped, 4.4 * s.chub, ped + V3(-len * 0.92, finSway * 0.8, -spread * 0.85), 2.0, .fin, k: 1.8, up: V3(0, 0, 1))
+            P(ped, 4.4 * s.chub, ped + V3(-len * 1.02, finSway, spread * 0.08), 2.2, .fin, k: 1.8, up: V3(0, 0, 1))
+            tailPts.append((ped + V3(-len, finSway, spread), 2.0, 1))
         }
         // Dorsal fin along the back.
         if !prof.extras.contains(.upright) {
