@@ -29,18 +29,60 @@ enum FramingCheck {
         if p.tailLen > 1.2 { wide = wide + Double(p.tailLen - 1) * 0.35 }
         var tall: Double = 1.0
         if p.neck > 1.5 { tall = tall + Double(p.neck - 1.5) * 0.55 }
+        if p.extras.contains(.fanTail) { wide += 0.10; tall += 0.18 }
+        if p.extras.contains(.hugeBill) { wide += 0.18 }
+        if s.animal == .mole { wide += 0.06 }
+        if p.aspect == .bird && s.animal != .kiwi { wide += 0.08 }
+        if p.extras.contains(.trunk) { tall += 0.18; wide += 0.16 }
+        if p.extras.contains(.upright) { tall += 0.45; wide *= 0.72 }
+        if p.ears == .bigEars { wide += 0.22 }
+        if p.extras.contains(.stinger) { tall += 0.22 }
+        if p.aspect == .arachnid { wide += 0.42 }
+        if p.aspect == .insect { wide += 0.12 }
+        if s.animal == .butterfly { wide += 0.42; tall += 0.16 }
+        if s.animal == .crab { wide = max(wide, 1.32) }
+        if p.extras.contains(.mane) { tall += 0.16 }
+        if p.extras.contains(.horns) { tall += 0.12; wide += 0.10 }
+        if p.extras.contains(.antlers) { tall += 0.28; wide += 0.16 }
+        if p.extras.contains(.wool) { wide += 0.18; tall += 0.12 }
+        if p.extras.contains(.hump) { tall += 0.30 }
+        if p.aspect == .cephalopod { tall += 0.22; wide += 0.18 }
+        if p.extras.contains(.longBeak) { wide += 0.02 }
+        if p.extras.contains(.rhinoHorn) { wide += 0.08 }
         wide = wide * Double(p.bodyLen)
         tall = tall * Double(p.legLen)
+        // A lobster is long, but the generic wide-body crop overshoots and
+        // leaves it tiny in the gallery square.
+        if s.id == "lobster" { wide = min(wide, 1.58) }
+        // A kiwi is compact, and a wide crop leaves it lost in the square.
+        if s.animal == .kiwi { wide = 1.0 }
         if wide < 1 { wide = 1 }
         if tall < 1 { tall = 1 }
         // A jellyfish hangs down, so it needs room below rather than beside.
         if p.aspect == .jelly { return CGRect(x: 56, y: 30, width: 128, height: 128) }
+        // A seahorse stands upright, so it is tall and narrow rather than wide.
+        if p.extras.contains(.upright) { return CGRect(x: 78, y: 18, width: 96, height: 168) }
         let w: Double = 142 * wide, h: Double = 142 * tall
         // The animal's body sits forward and its tail runs back, so a crop
         // that is centred on the middle of the picture would put the body off
         // to one side. The crop is shifted forward by the same share as the
         // tail is long, so the body ends up in the middle of it.
-        let shift = (w - 142) * 0.42
+        var shift = (w - 142) * 0.42
+        // A trunk hangs forward of the head, so the crop has to follow it.
+        if p.extras.contains(.trunk) { shift -= 22 }
+        // A short-tailed heavy animal sits further back in a wide crop, so the
+        // usual forward shift would leave it off to one side.
+        if p.head == .flat && p.tailLen < 0.4 { shift -= 16 }
+        // A hanging hoofed tail drops behind the body, so the usual forward
+        // shift would leave the animal off to one side.
+        if p.legs == .hoofed && p.tailLen >= 1.0 { shift -= 8 }
+        // Claws reach forward and the sting arches back, so the crop follows
+        // the body rather than the empty space behind the tail.
+        if p.extras.contains(.stinger) { shift -= 22 }
+        if s.id == "lobster" { shift -= 10 }
+        if p.extras.contains(.rhinoHorn) { shift -= 6 }
+        if p.extras.contains(.forkedTail) { shift += 8 }
+        if p.extras.contains(.hugeBill) { shift -= 8 }
         return CGRect(x: 120 - w / 2 + shift, y: 38 - (h - 142) / 2, width: w, height: h)
     }
 

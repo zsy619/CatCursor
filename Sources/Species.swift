@@ -100,9 +100,24 @@ enum Extra: String {
     case crest      // a plume on top of the head
     case lure       // a dangling fishing lure
     case webbed     // webbed feet
-    case pouches    /// a fur pouch under the chin, like a kangaroo
+    case pouches    /// a belly pouch, like a kangaroo
     case forkedTail /// a deeply forked tail, like a swallow's
     case pointedWings // long, narrow, sharply pointed wings
+    case horns      // a pair of horns, like a cow or a goat
+    case rhinoHorn  // one or two horns on the snout
+    case beard      // a chin beard, like a goat
+    case wool       // a woolly coat that thickens the silhouette
+    case flatBill   // a broad, flat bill, like a duck
+    case hookedBeak // a hooked raptor or parrot beak
+    case hugeBill   // an oversized bill, like a toucan
+    case bentBill   // a bill that bends down, like a flamingo
+    case longBeak   // a long slender bill, like a kiwi
+    case fanTail    // a fanned train of feathers, like a peacock
+    case claws      // a pair of pincers, like a lobster
+    case stinger    // an arched tail ending in a sting
+    case limbless   // no legs at all, like a snake
+    case upright    // a vertical body, like a seahorse
+    case ridges     // bony plates along the back, like a crocodile
 }
 
 /// The menu and gallery grouping a species belongs to.
@@ -188,6 +203,7 @@ extension Animal {
         case .seal, .corgi: return .tuxedo
         case .giraffe: return .giraffe
         case .cow, .sheepdog, .pig: return .patches
+        case .sheep: return .points
         case .spider, .octopus, .koi, .leopard, .tiger, .deer, .peacock, .parrot, .lizard, .snake, .butterfly: return .spots
         case .fox, .raccoon, .crow: return .tuxedo
         default: return .solid

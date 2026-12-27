@@ -21,6 +21,7 @@ enum Still {
         a.isSquirrel = s.animal.isSquirrel
         a.isGiraffe = s.animal.isGiraffe
         if !s.animal.isBespoke {
+            a.isCatalog = true
             a.catalogGait = s.animal.profile.gait
             a.catalogAspect = s.animal.profile.aspect
             a.catalogProfile = s.animal.profile

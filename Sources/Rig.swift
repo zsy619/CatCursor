@@ -97,7 +97,11 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     let axis = simd_normalize(pose.chest - pose.hip)
     let dorsal = simd_normalize(V3(-axis.z, 0, axis.x) + V3(0, 0, 0.001))
     let hr = pose.hipR * s.chub, cr = pose.chestR * s.chub
-    add(pose.hip, hr, pose.chest, cr, .body, k: 0, up: dorsal)
+    // Catalogue species draw their own torso from the profile, so the default
+    // mammal capsule would fill in a spider's waist or a sheep's fleece.
+    if s.animal.isBespoke {
+        add(pose.hip, hr, pose.chest, cr, .body, k: 0, up: dorsal)
+    }
 
     // Head frame
     let cyaw = cos(pose.headYaw), syaw = sin(pose.headYaw), cp = cos(pose.headPitch), sp = sin(pose.headPitch), cr2 = cos(pose.headRoll), sr = sin(pose.headRoll)
@@ -172,6 +176,11 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     } else if s.animal == .crab {
         // A crab's carapace is a broad, flat shield; the head merges into it.
         add(H(-3, 0, 1), 12.5 * hs, H(2, 0, -1), 11.5 * hs, .head, k: 5, up: U)
+        // A crab's carapace is wider than it is tall, so the shell reads as a
+        // flat shield rather than a round mammal body.
+        for side in [Float(1), -1] {
+            add(pose.hip + V3(0, side * 9, -1), 8.5 * s.chub, pose.chest + V3(1, side * 10, -1), 8.8 * s.chub, .body, k: 4, up: dorsal)
+        }
     } else if s.animal == .frog {
         // A frog has a wide, flat, wedge-shaped head with bulging eyes on top.
         add(H(-3, 0, 0.5), 14 * hs, H(4, 0, -2.5), 11.5 * hs, .head, k: 6, up: U)
@@ -218,11 +227,11 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     if s.animal == .crab {
         // Two big pincers held in front of the face, each a two-segment claw.
         for side in [Float(1), -1] {
-            let base = H(6, side * 8, -6)
-            let knuckle = base + V3(4, side * 3, 3)
-            add(base, 5.0 * hs, knuckle, 4.2 * hs, .claw, k: 2.5, up: U)
-            add(knuckle, 4.2 * hs, knuckle + V3(7, side * 2.5, 3.5), 2.4 * hs, .claw, k: 2.0, up: U)
-            add(knuckle + V3(7, side * 2.5, 3.5), 2.4 * hs, knuckle + V3(11, side * 2.0, 7.0), 0.9 * hs, .claw, k: 1.5, up: U)
+            let base = H(8, side * 10, -5)
+            let knuckle = base + V3(6, side * 4, 3)
+            add(base, 6.2 * hs, knuckle, 5.2 * hs, .claw, k: 2.2, up: U)
+            add(knuckle, 5.2 * hs, knuckle + V3(9, side * 3.0, 3.5), 3.0 * hs, .claw, k: 1.8, up: U)
+            add(knuckle + V3(9, side * 3.0, 3.5), 3.0 * hs, knuckle + V3(14, side * 2.4, 8.0), 1.0 * hs, .claw, k: 1.3, up: U)
         }
     }
     if s.animal == .frog {
@@ -349,7 +358,7 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
             add(H(-2, side * 9.5, 10), 6.5 * e, H(-3 - 3 * back, side * 11.5, 19), 5.4 * e, .ear, k: 2, up: F, side: side)
         case .pig:
             // Floppy triangular pig ears.
-            add(H(-2, side * 11, 10), 6.2 * e, H(-4 - 5 * back, side * 15.5, 12.5), 4.0 * e, .ear, k: 2, up: F, side: side)
+            add(H(-2, side * 11, 9), 6.0 * e, H(-5 - 4 * back, side * 16.5, -4), 4.4 * e, .ear, k: 2.2, up: F, side: side)
         case .hedgehog:
             // Tiny round hedgehog ears, mostly hidden by the spines.
             add(H(-2, side * 10, 9), 4.0 * e, H(-3 - 2 * back, side * 11.5, 12), 3.4 * e, .ear, k: 2, up: F, side: side)
@@ -383,22 +392,24 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         // step themselves: each one gives back the distance the body covers
         // while it is planted, so it stays over the ground.
         let drift: Float = speed > 0 ? speed / max(0.2, gait) : 0
-        for i in 0..<4 {
-            let side: Float = i < 2 ? 1 : -1
-            let k = Float(i % 2)
-            let root = pose.hip + V3(4 - k * 5, side * (hr * 0.62), 0 + k * 3)
-            let knee = root + V3(-4 - k * 3, side * (11 + k * 4), -3)
+        for i in 0..<8 {
+            let side: Float = i < 4 ? 1 : -1
+            let k = Float(i % 4)
+            let root = pose.hip + V3(8 - k * 5.0, side * (hr * 0.78), 0 + k * 0.8)
+            let knee = root + V3(8 - k * 6.2, side * (20 + k * 3.6), 6)
             // The crab scuttles sideways, so the legs give back sideways travel.
-            let back = drift * frac(phase + k * 0.5 + (side > 0 ? 0 : 0.25))
-            let foot = root + V3(-9 - k * 4, side * (22 + k * 6) - back, 1)
-            add(root, 3.6, knee, 2.4, .foreleg, k: 2, t1: 0.5)
-            add(knee, 2.4, foot, 1.3, .forelow, k: 1.5, t0: 0.5)
+            let back = drift * frac(phase + k * 0.22 + (side > 0 ? 0 : 0.12))
+            // Fan the legs around the shell, forward and back as well as out,
+            // so they stay separate instead of collapsing into one rear spike.
+            let foot = root + V3(14 - k * 12.5, side * (40 + k * 6.8) - back, 1)
+            add(root, 4.6, knee, 3.2, .foreleg, k: 1.5, t1: 0.5)
+            add(knee, 3.2, foot, 1.7, .forelow, k: 1.3, t0: 0.5)
             if out.wantBones { out.bones.append([flat(root), flat(knee), flat(foot)]) }
         }
         // Two long eyestalks rising from the front of the carapace.
         for side in [Float(1), -1] {
             let base = pose.chest + V3(8, side * 4.5, 3)
-            add(base, 1.8, base + V3(3, side * 2.0, 8), 2.4, .claw, k: 1.5, up: U)
+            add(base, 1.8, base + V3(3, side * 2.0, 12), 2.6, .claw, k: 1.5, up: U)
         }
     } else if s.animal.isFrog {
         // A frog's hind legs are enormous folded haunches; the front pair is small.
@@ -502,11 +513,11 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
     if s.animal == .crab {
         // Two big pincers held in front of the face, each a two-segment claw.
         for side in [Float(1), -1] {
-            let base = H(6, side * 8, -6)
-            let knuckle = base + V3(4, side * 3, 3)
-            add(base, 5.0 * hs, knuckle, 4.2 * hs, .claw, k: 2.5, up: U)
-            add(knuckle, 4.2 * hs, knuckle + V3(7, side * 2.5, 3.5), 2.4 * hs, .claw, k: 2.0, up: U)
-            add(knuckle + V3(7, side * 2.5, 3.5), 2.4 * hs, knuckle + V3(11, side * 2.0, 7.0), 0.9 * hs, .claw, k: 1.5, up: U)
+            let base = H(8, side * 10, -5)
+            let knuckle = base + V3(6, side * 4, 3)
+            add(base, 6.2 * hs, knuckle, 5.2 * hs, .claw, k: 2.2, up: U)
+            add(knuckle, 5.2 * hs, knuckle + V3(9, side * 3.0, 3.5), 3.0 * hs, .claw, k: 1.8, up: U)
+            add(knuckle + V3(9, side * 3.0, 3.5), 3.0 * hs, knuckle + V3(14, side * 2.4, 8.0), 1.0 * hs, .claw, k: 1.3, up: U)
         }
     }
     if s.animal == .frog {

@@ -33,19 +33,50 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
     var bones: [[V2]] = []
 
     // MARK: Torso
-    P(pose.hip, hr, pose.chest, cr, .body, k: 0, up: dorsal)
+    if prof.aspect == .arachnid && !prof.extras.contains(.claws) && !prof.extras.contains(.stinger) {
+        // A spider is two masses: a round abdomen behind and a smaller
+        // cephalothorax in front, joined by a narrow waist.
+        P(pose.hip, hr * 1.12, pose.hip + V3(2, 0, 1), hr * 1.05, .body, k: 4, up: dorsal)
+        P(pose.chest, cr * 0.78, pose.chest + V3(3, 0, 0), cr * 0.72, .body, k: 3, up: dorsal)
+    } else if prof.aspect == .arachnid && prof.extras.contains(.claws) && !prof.extras.contains(.stinger) {
+        // A lobster is a long, low carapace, not a round mammal chest.
+        P(pose.hip + V3(-4, 0, 0), hr * 0.92, pose.chest + V3(6, 0, 0), cr * 0.88, .body, k: 3.5, up: dorsal)
+    } else if prof.aspect == .arachnid && prof.extras.contains(.stinger) {
+        // A scorpion is a flat, segmented body.
+        P(pose.hip, hr * 0.95, pose.chest + V3(4, 0, 0), cr * 0.9, .body, k: 3.2, up: dorsal)
+    } else if prof.aspect == .insect {
+        // An insect has a small thorax and a longer abdomen.
+        P(pose.hip, hr * 1.05, pose.hip + V3(3, 0, 0), hr * 0.95, .body, k: 3.2, up: dorsal)
+        P(pose.chest, cr * 0.82, pose.chest + V3(2, 0, 0), cr * 0.78, .body, k: 2.8, up: dorsal)
+    } else {
+        P(pose.hip, hr, pose.chest, cr, .body, k: 0, up: dorsal)
+    }
 
     // MARK: Neck
     let neckLen = prof.neck
     if neckLen > 1.15 {
         // A long neck is a chain of links that tapers towards the head.
+        // A long-necked bird rises first, then reaches forward, so the body
+        // stays a separate mass under the neck.
         let c = pose.chest, h = pose.head
-        let n = 4
+        let n = 5
+        let birdNeck = prof.aspect == .bird
         for i in 1...n {
             let t0 = Float(i - 1) / Float(n), t1 = Float(i) / Float(n)
-            let p0 = simd_mix(c, h, V3(repeating: t0)), p1 = simd_mix(c, h, V3(repeating: t1))
-            let r0 = cr * (0.85 - 0.12 * t0), r1 = cr * (0.85 - 0.12 * t1)
-            P(p0, max(r0, 5 * hs), p1, max(r1, 4.4 * hs), .neck, k: 4, up: dorsal, t0: t0, t1: t1)
+            func birdPoint(_ t: Float) -> V3 {
+                if t < 0.55 {
+                    let u = t / 0.55
+                    return c + V3(1.5 * u, 0, (h.z - c.z) * 0.72 * u)
+                }
+                let u = (t - 0.55) / 0.45
+                let rise = c + V3(1.5, 0, (h.z - c.z) * 0.72)
+                return simd_mix(rise, h, V3(repeating: u))
+            }
+            let p0 = birdNeck ? birdPoint(t0) : simd_mix(c, h, V3(repeating: t0))
+            let p1 = birdNeck ? birdPoint(t1) : simd_mix(c, h, V3(repeating: t1))
+            let r0 = birdNeck ? cr * (0.34 - 0.08 * t0) : cr * (0.85 - 0.12 * t0)
+            let r1 = birdNeck ? cr * (0.34 - 0.08 * t1) : cr * (0.85 - 0.12 * t1)
+            P(p0, max(r0, birdNeck ? 3.0 * hs : 5 * hs), p1, max(r1, birdNeck ? 2.6 * hs : 4.4 * hs), .neck, k: 4, up: dorsal, t0: t0, t1: t1)
         }
     } else if neckLen < 0.8 {
         // A short neck is a single stub between the chest and the head.
@@ -71,20 +102,75 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
     case .blunt: headLen = 4.0
     case .round: headLen = 3.0
     }
-    P(H(-headLen, 0, 1.5), headR, H(headLen, 0, -2.5), headR * 0.88, .head, k: 7, up: U)
+        if prof.head == .flat {
+            // A hippo's head is a wide, low block, broader than it is tall,
+            // so the muzzle can stick out in front instead of being swallowed
+            // by a round skull.
+            P(H(-headLen - 2, 0, 0.5), headR * 1.02, H(headLen + 2, 0, -2.0), headR * 0.92, .head, k: 4, up: U)
+        } else {
+            P(H(-headLen, 0, 1.5), headR, H(headLen, 0, -2.5), headR * 0.88, .head, k: 7, up: U)
+        }
+        if s.animal == .sloth {
+            // A sloth's face is a dark mask around the eyes, not a plain round head.
+            for side in [Float(1), -1] {
+                P(H(8, side * 9.5, 2.4), 6.2 * hs, H(13, side * 10.5, 0.6), 5.2 * hs, .acc, k: 1.1, up: U)
+            }
+        }
 
     // MARK: Muzzle
     switch prof.muzzle {
     case .soft:
         P(H(7, 0, -5), 9 * hs, H(14, 0, -6), 6.5 * hs, .muzzle, k: 3.5, up: U)
     case .long:
-        P(H(7, 0, -4), 8 * hs, H(21, 0, -6), 4.0 * hs, .muzzle, k: 3.0, up: U)
+        if s.animal == .mole {
+            // A mole's snout is a long, pointed probe, longer than the head.
+            P(H(6, 0, -3.2), 6.4 * hs, H(34, 0, -6.4), 1.6 * hs, .snout, k: 1.0, up: U)
+        } else if prof.extras.contains(.upright) {
+            // A seahorse snout is a long tube, longer than the head.
+            P(H(8, 0, -3.0), 3.4 * hs, H(30, 0, -6.5), 1.5 * hs, .muzzle, k: 1.0, up: U)
+            P(H(-2, 0, 12), 2.6, H(-4, 0, 21), 1.0, .spike, k: 0.6, up: U)
+            for side in [Float(1), -1] {
+                P(H(-1, side * 4, 11), 1.8, H(-3, side * 7.5, 18), 0.7, .spike, k: 0.5, up: U)
+            }
+        } else {
+            P(H(7, 0, -4), 8 * hs, H(21, 0, -6), 4.0 * hs, .muzzle, k: 3.0, up: U)
+        }
     case .blunt:
-        P(H(7, 0, -5), 8.5 * hs, H(13.5, 0, -6), 6.5 * hs, .muzzle, k: 3.0, up: U)
+        if prof.head == .flat {
+            // A hippo's muzzle is a wide, heavy pad that juts well past the skull.
+            P(H(6, 0, -5.5), 14.5 * hs, H(36, 0, -7.5), 13.2 * hs, .snout, k: 1.6, up: U)
+            for side in [Float(1), -1] {
+                P(H(32, side * 5.5, -6.0), 2.4 * hs, H(35, side * 6.2, -6.4), 2.0 * hs, .acc, k: 0.8, up: U)
+            }
+        } else {
+            P(H(7, 0, -5), 8.5 * hs, H(13.5, 0, -6), 6.5 * hs, .muzzle, k: 3.0, up: U)
+        }
     case .disc:
         P(H(9, 0, -4.5), 9.5 * hs, H(17, 0, -5.5), 8.2 * hs, .snout, k: 2.5, up: U)
     case .beak:
-        P(H(8, 0, -2.5), 4.6 * hs, H(21, 0, -5.5), 0.9 * hs, .beak, k: 1.2, up: U)
+        if prof.extras.contains(.hugeBill) {
+            // A toucan's bill is longer than the head and slightly down-curved.
+            P(H(6, 0, -0.6), 10.5 * hs, H(30, 0, -2.4), 9.0 * hs, .beak, k: 1.2, up: U)
+            P(H(30, 0, -2.4), 9.0 * hs, H(46, 0, -8.5), 3.2 * hs, .beak, k: 1.0, up: U)
+        } else if prof.extras.contains(.flatBill) {
+            // A duck or swan bill is broad and flat, wider toward the tip.
+            P(H(6.5, 0, -3.2), 3.8 * hs, H(24, 0, -4.6), 5.2 * hs, .beak, k: 1.2, up: U)
+            P(H(7.0, 3.8 * hs, -3.2), 2.4 * hs, H(23.5, 5.2 * hs, -4.6), 2.8 * hs, .beak, k: 1.3, up: U)
+            P(H(7.0, -3.8 * hs, -3.2), 2.4 * hs, H(23.5, -5.2 * hs, -4.6), 2.8 * hs, .beak, k: 1.3, up: U)
+        } else if prof.extras.contains(.hookedBeak) {
+            // A raptor or parrot beak hooks down at the tip.
+            P(H(8, 0, -1.6), 5.8 * hs, H(20, 0, -3.2), 4.0 * hs, .beak, k: 1.1, up: U)
+            P(H(20, 0, -3.2), 4.0 * hs, H(26.5, 0, -10.5), 1.1 * hs, .beak, k: 0.9, up: U)
+        } else if prof.extras.contains(.bentBill) {
+            // A flamingo bill bends sharply downward in the middle.
+            P(H(7.5, 0, -2.0), 4.4 * hs, H(18, 0, -3.2), 3.6 * hs, .beak, k: 1.1, up: U)
+            P(H(18, 0, -3.2), 3.6 * hs, H(23, 0, -13.0), 1.3 * hs, .beak, k: 1.0, up: U)
+        } else if prof.extras.contains(.longBeak) {
+            // A kiwi's bill is a long, slender probe, longer than the head.
+            P(H(8, 0, -2.0), 3.6 * hs, H(48, 0, -6.5), 0.9 * hs, .beak, k: 0.9, up: U)
+        } else {
+            P(H(8, 0, -2.5), 4.6 * hs, H(21, 0, -5.5), 0.9 * hs, .beak, k: 1.2, up: U)
+        }
     case .none:
         break
     }
@@ -100,19 +186,23 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         case .round:
             P(H(-2, side * 12, 12), 7 * e, H(-3 - 4 * back, side * 14, 17), 7 * e, .ear, k: 2, up: F, side: side)
         case .bigEars:
-            P(H(-3, side * 15, 11), 12 * e, H(-5 - 5 * back, side * 19, 15), 11 * e, .ear, k: 3, up: F, side: side)
+            P(H(-3, side * 15, 11), 13 * e, H(-6 - 5 * back, side * 22, 14), 12 * e, .ear, k: 3, up: F, side: side)
         case .floppy:
-            P(H(-2, side * 11, 10), 6.2 * e, H(-4 - 5 * back, side * 15.5, 12.5), 4.0 * e, .ear, k: 2, up: F, side: side)
+            // Floppy ears hang beside the head instead of standing up like a cat's.
+            P(H(-2, side * 11, 9), 6.0 * e, H(-5 - 4 * back, side * 16.5, -3.5), 4.4 * e, .ear, k: 2.2, up: F, side: side)
         case .long:
             P(H(-3, side * 9, 10), 6.5 * e, H(-3 - 3 * back, side * 11.5, 22 * e), 5.4 * e, .ear, k: 2, up: F, side: side)
         case .tufted:
             P(H(-2, side * 10, 10), 6.0 * e, H(-3 - 3 * back, side * 12, 19), 5.0 * e, .ear, k: 2, up: F, side: side)
         case .pointy:
-            let tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55)
-            let mid = H(-2.5 - 4 * back, side * (11 + 2 * back), 9 + tall * 0.5)
-            let tip = H(-4 - 11 * back, side * (13 + 6 * back), 9 + tall)
-            P(H(-2, side * 9, 7), 10.5, mid, 6.9, .ear, k: 6, up: F, t0: 0, t1: 0.5, side: side)
-            P(mid, 6.9, tip, 1.5 + pose.tuck * 3, .ear, k: 5, up: F, t0: 0.5, t1: 1, side: side)
+            // A horse's ears stand taller and closer together than a cat's.
+            let horse = prof.extras.contains(.mane) && !prof.extras.contains(.ruff)
+            let tall = ((horse ? 30 : 24) - 6 * back) * e * (1 - pose.tuck * 0.55)
+            let spread: Float = horse ? 8 : 11
+            let mid = H(-2.5 - 4 * back, side * (spread + 2 * back), 9 + tall * 0.5)
+            let tip = H(-4 - 11 * back, side * (spread + 2 + 6 * back), 9 + tall)
+            P(H(-2, side * (spread - 2), 7), horse ? 8.4 : 10.5, mid, horse ? 5.4 : 6.9, .ear, k: 6, up: F, t0: 0, t1: 0.5, side: side)
+            P(mid, horse ? 5.4 : 6.9, tip, 1.5 + pose.tuck * 3, .ear, k: 5, up: F, t0: 0.5, t1: 1, side: side)
         }
     }
 
@@ -135,8 +225,13 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         let bend: Float = front ? -2 : 4
         let knee = simd_mix(root, paw, V3(repeating: 0.52)) + V3(bend, 0, 0)
         let foot = paw + V3(3.2, 0, 0)
-        let r: Float = prof.legs == .hoofed ? 3.6 : (prof.legs == .tiny ? 4.6 : 7.6)
-        let r2: Float = prof.legs == .hoofed ? 2.4 : (prof.legs == .tiny ? 3.4 : 5.6)
+        let thick = max(1, prof.girth)
+        let kangarooHind = !front && prof.extras.contains(.pouches)
+        let kangarooFore = front && prof.extras.contains(.pouches)
+        let moleFore = s.animal == .mole && front
+        let slothFore = s.animal == .sloth && front
+        let r: Float = kangarooHind ? 10.6 : (kangarooFore ? 3.4 : (moleFore ? 10.4 : (slothFore ? 7.2 : (prof.legs == .hoofed ? 3.6 : (prof.legs == .tiny ? 4.6 : 7.6))))) * thick
+        let r2: Float = kangarooHind ? 7.4 : (kangarooFore ? 2.4 : (moleFore ? 8.6 : (slothFore ? 5.0 : (prof.legs == .hoofed ? 2.4 : (prof.legs == .tiny ? 3.4 : 5.6))))) * thick
         if prof.legs == .hoofed {
             P(root, r, knee, r2, front ? .foreleg : .hindleg, k: 3, t1: 0.5)
             P(knee, r2, paw, r2 * 0.8, front ? .forelow : .hindlow, k: 2, t0: 0.5)
@@ -144,7 +239,7 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         } else {
             P(root, r, knee, r2, front ? .foreleg : .hindleg, k: 6, t1: 0.5)
             P(knee, r2, paw, r2 * 0.9, front ? .forelow : .hindlow, k: 4, t0: 0.5)
-            P(paw, r2 * 0.9, foot, r2 * 0.9, .paw, k: 2)
+            P(paw, moleFore ? r2 * 1.45 : (slothFore ? r2 * 1.15 : r2 * 0.9), foot, moleFore ? r2 * 1.3 : (slothFore ? r2 * 1.05 : r2 * 0.9), .paw, k: 2)
         }
         if wantBones { bones.append([flat(root), flat(knee), flat(paw), flat(foot)]) }
     }
@@ -166,8 +261,12 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             P(root, 3.6, ankle, 2.3, .beak, k: 2)
             P(ankle, 2.3, V3(paw.x, paw.y, max(paw.z, 1.6)), 2.0, .beak, k: 1.5)
             let fx = paw.x, fy = paw.y, fz: Float = 1.4
-            for t in [Float(-1), 0, 1] { P(V3(fx, fy, fz), 1.5, V3(fx + 8.5, fy + t * 3.6, fz - 0.4), 0.8, .beak, k: 1) }
-            P(V3(fx, fy, fz), 1.3, V3(fx - 4.5, fy, fz - 0.2), 0.7, .beak, k: 1)
+            if prof.extras.contains(.webbed) {
+                P(V3(fx - 1, fy, fz), 3.0, V3(fx + 9, fy, fz - 0.4), 4.2, .beak, k: 1.8)
+            } else {
+                for t in [Float(-1), 0, 1] { P(V3(fx, fy, fz), 1.5, V3(fx + 8.5, fy + t * 3.6, fz - 0.4), 0.8, .beak, k: 1) }
+                P(V3(fx, fy, fz), 1.3, V3(fx - 4.5, fy, fz - 0.2), 0.7, .beak, k: 1)
+            }
         }
     case .fish, .cetacean:
         // No legs: the front pair becomes pectoral fins and the rear pair pelvic fins.
@@ -176,67 +275,77 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             P(p, 5.5, p + V3(-6, side * 5, -7), 2.2, .fin, k: 3, up: V3(0, 0, 1))
         }
     case .serpent:
-        // Short splayed legs along the belly.
-        for (i, p) in [pose.chest + V3(0, 7, -6), pose.chest + V3(0, -7, -6),
-                       pose.hip + V3(-6, 7, -6), pose.hip + V3(-6, -7, -6)].enumerated() {
-            let spread: Float = i % 2 == 0 ? 1 : -1
-            // The foot is planted and gives back the body's travel, so it
-            // stays over the ground while the body moves over it.
-            let back = stepBack(Float(i) * 0.25)
-            P(p, 3.4, p + V3(2 - back, spread * 7, -4), 2.4, i < 2 ? .foreleg : .hindleg, k: 2)
+        // A snake has no legs. Lizards and crocodiles keep the short splayed pair.
+        if !prof.extras.contains(.limbless) {
+            for (i, p) in [pose.chest + V3(2, 8, -5), pose.chest + V3(2, -8, -5),
+                           pose.hip + V3(-4, 8, -5), pose.hip + V3(-4, -8, -5)].enumerated() {
+                let spread: Float = i % 2 == 0 ? 1 : -1
+                // The foot is planted and gives back the body's travel, so it
+                // stays over the ground while the body moves over it. The legs
+                // fan forward and back as well as out, so a side view still
+                // shows four separate feet.
+                let back = stepBack(Float(i) * 0.25)
+                let along: Float = i < 2 ? 10 : -8
+                P(p, 4.0, p + V3(along - back, spread * 16, -8), 2.2, i < 2 ? .foreleg : .hindleg, k: 1.6)
+            }
         }
     case .arachnid:
-        // Eight jointed legs, four to a side, fanning outwards.
-        for i in 0..<4 {
-            let side: Float = i < 2 ? 1 : -1
-            let k = Float(i % 2)
-            let root = pose.hip + V3(4 - k * 5, side * (hr * 0.62), 0 + k * 3)
-            let knee = root + V3(-4 - k * 3, side * (11 + k * 4), -3)
+        // Eight jointed legs, four to a side. They fan forward and back as
+        // well as out, because a side-on camera squashes a purely sideways
+        // spread and the legs otherwise collapse into one rear spike.
+        for i in 0..<8 {
+            let side: Float = i < 4 ? 1 : -1
+            let k = Float(i % 4)
+            let lobster = prof.extras.contains(.claws) && !prof.extras.contains(.stinger)
+            let root = pose.chest + V3(8 - k * 5.4, side * (cr * 0.62), 0 + k * 0.6)
+            let knee = root + V3(10 - k * 7.2, side * (16 + k * 3.2), lobster ? 4 : 9)
             // The foot is planted and gives back the body's travel, so it
             // stays over the ground while the body moves over it. The legs
             // are spread out in phase, so they step in a ripple.
-            let back = stepBack(k * 0.5 + (side > 0 ? 0 : 0.25))
-            let foot = root + V3(-9 - k * 4 - back, side * (22 + k * 6), 1)
-            P(root, 3.2, knee, 2.2, .foreleg, k: 2, t1: 0.5)
-            P(knee, 2.2, foot, 1.2, .forelow, k: 1.5, t0: 0.5)
+            let back = stepBack(k * 0.22 + (side > 0 ? 0 : 0.12))
+            let reach: Float = lobster ? 32 : 38
+            let foot = root + V3(16 - k * 12.5 - back, side * (reach + k * 5.5), 1)
+            P(root, lobster ? 3.4 : 4.2, knee, lobster ? 2.4 : 3.0, .foreleg, k: 1.5, t1: 0.5)
+            P(knee, lobster ? 2.4 : 3.0, foot, lobster ? 1.3 : 1.6, .forelow, k: 1.2, t0: 0.5)
             if wantBones { bones.append([flat(root), flat(knee), flat(foot)]) }
         }
     case .insect:
         // Six legs, three to a side.
-        for i in 0..<3 {
-            let side: Float = i < 2 ? 1 : -1
-            let k = Float(i % 2)
-            let root = pose.hip + V3(2 - k * 3, side * (hr * 0.55), -1)
+        for i in 0..<6 {
+            let side: Float = i < 3 ? 1 : -1
+            let k = Float(i % 3)
+            let root = pose.chest + V3(6 - k * 5.0, side * (cr * 0.55), -1)
             // The foot is planted and gives back the body's travel, so it
-            // stays over the ground while the body moves over it.
-            let back = stepBack(k * 0.5 + (side > 0 ? 0 : 0.25))
-            let foot = root + V3(-4 - k * 2 - back, side * (16 + k * 4), -2)
-            P(root, 2.6, foot, 1.4, .foreleg, k: 1.5)
+            // stays over the ground while the body moves over it. The legs
+            // fan forward and back so they stay separate from a side view.
+            let back = stepBack(k * 0.28 + (side > 0 ? 0 : 0.14))
+            let foot = root + V3(16 - k * 14.0 - back, side * (30 + k * 5.5), 1)
+            P(root, 2.4, foot, 1.2, .foreleg, k: 1.0)
         }
         // Two antennae.
         for side in [Float(1), -1] {
             let base = pose.chest + V3(5, side * 2.5, 4)
-            P(base, 1.2, base + V3(8, side * 3.0, 7), 0.6, .claw, k: 1, up: U)
+            P(base, 1.3, base + V3(14, side * 5.0, 10), 0.5, .claw, k: 0.8, up: U)
         }
     case .cephalopod:
         // A rounded mantle with eight radiating arms.
         P(pose.hip + V3(-4, 0, 4), 13 * s.chub, pose.chest + V3(4, 0, 3), 13 * s.chub, .body, k: 5, up: dorsal)
         for i in 0..<8 {
             let a = Float(i) / 8 * 2 * .pi
-            let root = pose.chest + V3(4, 0, 0)
-            let mid = root + V3(cos(a) * 10, sin(a) * 13, -3)
-            let tip = mid + V3(cos(a) * 6, sin(a) * 8, -6)
-            P(root, 3.4, mid, 2.4, .fin, k: 2, up: V3(0, 0, 1))
-            P(mid, 2.4, tip, 1.2, .fin, k: 1.5, up: V3(0, 0, 1))
+            let root = pose.hip + V3(2, 0, -2)
+            let mid = root + V3(cos(a) * 16, sin(a) * 18, -12)
+            let tip = mid + V3(cos(a) * 12, sin(a) * 14, -14)
+            P(root, 4.2, mid, 2.8, .fin, k: 1.8, up: V3(0, 0, 1))
+            P(mid, 2.8, tip, 1.2, .fin, k: 1.4, up: V3(0, 0, 1))
         }
     case .jelly:
         // A pulsing bell with trailing tentacles.
-        P(pose.chest + V3(0, 0, 6), 13 * s.chub, pose.hip + V3(0, 0, -4), 9 * s.chub, .body, k: 5, up: dorsal)
-        for i in 0..<6 {
-            let side: Float = i < 3 ? 1 : -1
-            let k = Float(i % 3)
-            let root = pose.hip + V3(k * 2, side * (4 + k * 3), -4)
-            P(root, 1.8, root + V3(-3 + k * 2, side * 2, -16), 0.8, .fin, k: 1.5, up: V3(0, 0, 1))
+        P(pose.chest + V3(0, 0, 8), 15 * s.chub, pose.hip + V3(0, 0, -2), 11 * s.chub, .body, k: 5, up: dorsal)
+        for i in 0..<8 {
+            let side: Float = i < 4 ? 1 : -1
+            let k = Float(i % 4)
+            let root = pose.hip + V3(k * 1.6, side * (3 + k * 2.4), -4)
+            P(root, 1.6, root + V3(-2 + k, side * 1.6, -22 - k * 2), 0.6, .fin, k: 1.3, up: V3(0, 0, 1))
         }
     }
 
@@ -248,10 +357,19 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             let mid = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + V3(0, side * (hr * 0.86), 1 + flap)
             let tip = pose.hip + V3(-9, side * (hr * 0.62), -1 + flap * 1.4)
             if prof.aspect == .insect {
-                // A butterfly's wings are broad and flat, and they beat fast.
-                let beat = sin(pose.fl.z * 2.2) * 6
-                P(shoulder, 5.0, shoulder + V3(-6, side * (20 + beat), 4), 2.6, .fin, k: 2, up: V3(0, side, 0))
-                P(shoulder, 5.0, shoulder + V3(-2, side * (17 + beat), -8), 2.6, .fin, k: 2, up: V3(0, side, 0))
+                // A worker ant has no wings. A butterfly's wings are broad
+                // plates that beat, and they reach forward and back because a
+                // side-on camera squashes a purely sideways spread.
+                if s.animal == .butterfly {
+                    // Fat overlapping lobes make a wing plate. Thin tubes read
+                    // as sticks, and a stick does not change the silhouette.
+                    let beat = sin(pose.fl.z * 2.2) * 8
+                    P(shoulder, 11.0, shoulder + V3(20, side * (34 + beat), 14), 9.5, .fin, k: 2.4, up: V3(0, side, 0))
+                    P(shoulder, 11.0, shoulder + V3(4, side * (40 + beat), 2), 9.5, .fin, k: 2.4, up: V3(0, side, 0))
+                    P(shoulder, 10.0, shoulder + V3(-14, side * (34 + beat), -6), 8.5, .fin, k: 2.2, up: V3(0, side, 0))
+                    P(shoulder + V3(-3, 0, -2), 9.5, shoulder + V3(-26, side * (30 + beat), -10), 8.0, .fin, k: 2.2, up: V3(0, side, 0))
+                    P(shoulder + V3(-3, 0, -2), 8.5, shoulder + V3(-32, side * (22 + beat), -16), 7.0, .fin, k: 2.0, up: V3(0, side, 0))
+                }
             } else if prof.extras.contains(.pointedWings) {
                 // A swallow's wing is one long swept-back blade that comes to a
                 // sharp point, rather than a broad rounded one.
@@ -260,8 +378,8 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
                 P(shoulder, 6.4, wrist, 4.4, .body, k: 3.5, up: V3(0, side, 0), t0: 0, t1: 0.5, side: side)
                 P(wrist, 4.4, point, 0.9, .body, k: 2, up: V3(0, side, 0), t0: 0.5, t1: 1)
             } else {
-                P(shoulder, 7.2, mid, 6.0, .body, k: 4, up: V3(0, side, 0), t0: 0, t1: 0.55, side: side)
-                P(mid, 6.0, tip, 2.4, .body, k: 2.5, up: V3(0, side, 0), t0: 0.55, t1: 1, side: side)
+                P(shoulder, 8.0, mid + V3(0, side * 4, 0), 6.6, .body, k: 4, up: V3(0, side, 0), t0: 0, t1: 0.55, side: side)
+                P(mid + V3(0, side * 4, 0), 6.6, tip + V3(-2, side * 3, 0), 2.6, .body, k: 2.5, up: V3(0, side, 0), t0: 0.55, t1: 1, side: side)
             }
         }
     }
@@ -269,7 +387,69 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
     // MARK: Tail
     var tailPts: [(p: V3, r: Float, t: Float)] = []
     let tailKind = prof.tail
-    if prof.extras.contains(.forkedTail) {
+    if prof.aspect == .fish || prof.aspect == .cetacean {
+        if prof.extras.contains(.upright) {
+            // A seahorse tail curls down and forward, ready to grip.
+            var q = pose.hip + V3(-1, 0, -2)
+            for i in 0..<11 {
+                let a = Float(i) * 0.52
+                let nq = q + V3(sin(a) * 5.2 - 0.6, 0, -cos(a) * 5.0)
+                P(q, 4.8 - Float(i) * 0.28, nq, 4.2 - Float(i) * 0.28, .tail, k: 1.2)
+                q = nq
+            }
+        } else {
+            // Catalogue fish end in a fan-shaped caudal fin, not a mammal tail.
+            let base = pose.hip + pose.tailBase
+            let sway = pose.tailSide * 8
+            let spread: Float = 22 * prof.tailLen
+            let len: Float = 26 * prof.tailLen
+            let ped = base + V3(-8, sway * 0.4, 1)
+            P(base, 6.5 * s.chub, ped, 4.4 * s.chub, .tail, k: 2.5)
+            P(ped, 4.4 * s.chub, ped + V3(-len, sway, spread), 2.0, .fin, k: 1.8, up: V3(0, 0, 1))
+            P(ped, 4.4 * s.chub, ped + V3(-len * 0.92, sway * 0.8, -spread * 0.85), 2.0, .fin, k: 1.8, up: V3(0, 0, 1))
+            P(ped, 4.4 * s.chub, ped + V3(-len * 1.02, sway, spread * 0.08), 2.2, .fin, k: 1.8, up: V3(0, 0, 1))
+            tailPts.append((ped + V3(-len, sway, spread), 2.0, 1))
+        }
+        // Dorsal fin along the back.
+        if !prof.extras.contains(.upright) {
+            let base = simd_mix(pose.hip, pose.chest, V3(repeating: 0.42))
+            let r = mix(hr, cr, 0.42)
+            P(base + dorsal * r * 0.78, 8.5, base + dorsal * (r * 0.78 + 18), 1.6, .fin, k: 2.4, up: V3(0, 1, 0))
+        }
+    } else if prof.extras.contains(.fanTail) {
+        // A peacock's train is a fan of long feathers, not a single stick.
+        let root = pose.hip + pose.tailBase
+        for i in 0..<9 {
+            let k = Float(i) - 4
+            let tip = root + V3(-24 - abs(k) * 1.4, k * 6.2, 22 + (4 - abs(k)) * 2.6)
+            P(root, 3.2, tip, 1.4, .plume, k: 1.2, up: V3(0, 0, 1))
+            P(tip, 2.4, tip + V3(-2, k * 0.4, 1.5), 2.0, .acc, k: 1.0, up: V3(0, 0, 1))
+        }
+    } else if prof.aspect == .arachnid && prof.extras.contains(.claws) && !prof.extras.contains(.stinger) {
+        // A lobster ends in a segmented tail fan, not a mammal tail.
+        var q = pose.hip + V3(-4, 0, 0)
+        for i in 0..<5 {
+            let nq = q + V3(-7.5, pose.tailSide * 2.2, -0.4)
+            P(q, 6.4 - Float(i) * 0.7, nq, 5.6 - Float(i) * 0.7, .tail, k: 1.6)
+            q = nq
+        }
+        P(q, 5.2, q + V3(-14, 12, 2), 1.8, .fin, k: 1.4, up: V3(0, 0, 1))
+        P(q, 5.2, q + V3(-16, 0, 2), 2.0, .fin, k: 1.4, up: V3(0, 0, 1))
+        P(q, 5.2, q + V3(-14, -12, 2), 1.8, .fin, k: 1.4, up: V3(0, 0, 1))
+        for side in [Float(1), -1] {
+            P(pose.head + V3(6, side * 3, 4), 1.4, pose.head + V3(26, side * 10, 12), 0.5, .claw, k: 0.8, up: U)
+        }
+    } else if prof.extras.contains(.stinger) {
+        // A scorpion carries its tail arched over the back, ending in a sting.
+        let root = pose.hip + V3(-4, 0, 4)
+        let mid = root + V3(-12, 0, 18)
+        let crest = mid + V3(8, 0, 16)
+        let tip = crest + V3(12, 0, 5)
+        P(root, 5.0, mid, 3.8, .tail, k: 1.8)
+        P(mid, 3.8, crest, 2.8, .tail, k: 1.5)
+        P(crest, 2.8, tip, 1.6, .tail, k: 1.2)
+        P(tip, 2.6, tip + V3(7, 0, -4), 0.5, .spike, k: 0.6)
+    } else if prof.extras.contains(.forkedTail) {
         // A forked tail is two long streamers that splay apart, with a short
         // pair of feathers between them. The gap is what makes the shape
         // readable at a glance.
@@ -287,6 +467,18 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             P(a, 4.0, b, 0.8, .tail, k: 1.8, up: V3(-1, 0, 0), t0: 0.3, t1: 1)
             tailPts.append((b, 0.8, 1))
         }
+    } else if prof.aspect == .bird && tailKind != .puff && !prof.extras.contains(.forkedTail) {
+        // A bird's tail is a fan of feathers pointing back, not a cat tail
+        // curled over the body.
+        let root = pose.hip + pose.tailBase
+        let dir = V3(-cos(pose.tailUp) * cos(pose.tailSide), cos(pose.tailUp) * sin(pose.tailSide), sin(pose.tailUp))
+        let len = 24 * s.tail * max(prof.tailLen, 0.7)
+        for i in 0..<5 {
+            let k = Float(i) - 2
+            let tip = root + dir * len + V3(-1.5, k * 3.4, k * 0.35)
+            P(root, 3.6, tip, 1.5, .plume, k: 1.2, up: V3(0, 0, 1))
+            tailPts.append((tip, 1.5, 1))
+        }
     } else if tailKind == .puff {
         let n = pose.hip + V3(-hr * 0.95, 0, 4)
         let pr: Float = 7 * s.tail
@@ -295,17 +487,23 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         var tp = pose.hip + pose.tailBase
         let n = 16, seg = 60 * s.tail * prof.tailLen / Float(n)
         var el = pose.tailUp
+        let kangarooTail = prof.extras.contains(.pouches)
         for i in 0..<n {
             let t0 = Float(i) / Float(n), t1 = Float(i + 1) / Float(n)
             let dir = V3(-cos(el) * cos(pose.tailSide), cos(el) * sin(pose.tailSide), sin(el))
             var q = tp + dir * seg
-            q.z = max(q.z, 4.5)
+            q.z = max(q.z, kangarooTail ? 3.2 : 4.5)
             func rad(_ t: Float) -> Float {
+                // A kangaroo's tail is a thick muscular prop, heavy at the base.
+                if kangarooTail { return 9.4 - 5.6 * t }
                 let thin = 5.2 - 2.2 * t
                 let bushy = tailKind == .ringed ? max(s.fluff, 2.2) : s.fluff
                 return thin + (bushy - 1) * 4.2 * sin(.pi * min(1, 0.12 + t * 0.86)) + (t == 0 ? 0.8 : 0)
             }
-            P(tp, rad(t0), q, rad(t1), .tail, k: i == 0 ? 7 : 1.5, up: V3(-1, 0, 0), t0: t0, t1: t1)
+            // A horse's tail is darker than the coat, so the hanging switch
+            // still reads against a white body.
+            let tailPart: Part = (prof.extras.contains(.mane) && !prof.extras.contains(.ruff)) ? .acc : .tail
+            P(tp, rad(t0), q, rad(t1), tailPart, k: i == 0 ? 7 : 1.5, up: V3(-1, 0, 0), t0: t0, t1: t1)
             tp = q
             tailPts.append((q, rad(t1), t1))
             let u = Float(i) / Float(n - 1), share = 7 / Float(n) * (0.55 + 0.9 * u)
@@ -317,12 +515,12 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
     for extra in prof.extras {
         switch extra {
         case .trunk:
-            // An elephant's trunk: a tapering chain hanging from the muzzle.
-            var q = H(13, 0, -6)
-            for i in 0..<4 {
-                let t0 = Float(i) / 4, t1 = Float(i + 1) / 4
-                let nq = q + V3(2.5, 0, -7.5)
-                P(q, 5.2 - Float(i) * 0.8, nq, 4.4 - Float(i) * 0.8, .muzzle, k: 3, t0: t0, t1: t1)
+            // An elephant's trunk: a long tapering chain hanging from the muzzle.
+            var q = H(14, 0, -6)
+            for i in 0..<6 {
+                let t0 = Float(i) / 6, t1 = Float(i + 1) / 6
+                let nq = q + V3(1.6, 0, -6.4)
+                P(q, 6.0 - Float(i) * 0.7, nq, 5.2 - Float(i) * 0.7, .muzzle, k: 2.8, t0: t0, t1: t1)
                 q = nq
             }
         case .tusks:
@@ -330,16 +528,44 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
                 P(H(10, side * 4.5, -3.5), 2.8, H(19, side * 6.5, -6.5), 1.2, .horn, k: 1, up: F)
             }
         case .hump:
-            P(simd_mix(pose.hip, pose.chest, V3(repeating: 0.38)) + V3(0, 0, hr * 0.85), 12 * s.chub,
-              simd_mix(pose.hip, pose.chest, V3(repeating: 0.52)) + V3(0, 0, hr * 0.85), 12 * s.chub, .body, k: 5, up: dorsal)
+            P(simd_mix(pose.hip, pose.chest, V3(repeating: 0.28)) + V3(0, 0, hr * 2.05), 20 * s.chub,
+              simd_mix(pose.hip, pose.chest, V3(repeating: 0.56)) + V3(0, 0, hr * 2.22), 18 * s.chub, .body, k: 1.4, up: dorsal)
         case .mane:
-            // A mane runs along the top of the neck, from the withers to the head.
+            // A horse mane runs along the neck. A lion, which also has a ruff,
+            // wears a fuller mane that frames the head.
             let c = pose.chest, h = pose.head
-            for i in 0..<7 {
-                let t = Float(i) / 6
-                let root = simd_mix(c, h, V3(repeating: 0.30 + t * 0.55))
-                let tip = root + V3(-3.5, 0, 7.5 - t * 3.0)
-                P(root, 4.2, tip, 2.2, .acc, k: 2.5, up: dorsal)
+            let lion = prof.extras.contains(.ruff)
+            // A raised neck needs the mane on its crest, not straight up in
+            // world space, or the hair stays buried inside the neck.
+            let neckAxis = simd_normalize(h - c)
+            let crest = simd_normalize(V3(-neckAxis.z, 0, neckAxis.x) + V3(0, 0, 0.001))
+            for i in 0..<(lion ? 10 : 12) {
+                let t = Float(i) / Float(lion ? 9 : 11)
+                let root = simd_mix(c, h, V3(repeating: 0.10 + t * 0.82))
+                let tip = root + crest * ((lion ? 16.0 : 20.0) - t * 4.0) + V3(-6.0, 0, 0)
+                P(root, lion ? 9.0 : 6.4, tip, lion ? 5.2 : 2.8, .acc, k: 1.6, up: crest)
+            }
+            if lion {
+                // A lion's mane is a thick ring around the head, not a thin crest.
+                for i in 0..<14 {
+                    let a = Float(i) / 14 * 2 * .pi
+                    let root = H(-1, cos(a) * 8, sin(a) * 7)
+                    let tip = H(-6, cos(a) * 22, sin(a) * 20)
+                    P(root, 7.6, tip, 5.0, .acc, k: 3.4, up: F)
+                }
+            } else {
+                // A horse's mane also falls down the side of the neck, which
+                // is what makes the crest readable from a three-quarter view.
+                for side in [Float(1), -1] {
+                    for i in 0..<7 {
+                        let t = Float(i) / 6
+                        let root = simd_mix(c, h, V3(repeating: 0.16 + t * 0.72))
+                        let tip = root + crest * 8 + V3(-5, side * 9, -12 - t * 3)
+                        P(root, 5.2, tip, 2.4, .acc, k: 1.4, up: crest)
+                    }
+                }
+                // A horse's forelock falls over the forehead.
+                P(H(2, 0, 12), 5.0, H(10, 0, 4), 2.4, .acc, k: 1.6, up: U)
             }
         case .ruff:
             // A cheek ruff frames the head on both sides.
@@ -353,13 +579,15 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         case .antlers:
             for side in [Float(1), -1] {
                 let base = H(-2, side * 5.5, 13)
-                P(base, 2.4, H(-4, side * 8.5, 24), 1.2, .horn, k: 1, up: F)
-                P(H(-4, side * 8.5, 24), 1.2, H(-9, side * 12.5, 28), 0.8, .horn, k: 1, up: F)
-                P(H(-6, side * 6.5, 20), 1.0, H(-11, side * 9.5, 24), 0.7, .horn, k: 1, up: F)
+                P(base, 4.2, H(-6, side * 12, 36), 2.4, .horn, k: 0.8, up: F)
+                P(H(-6, side * 12, 36), 2.4, H(-14, side * 20, 46), 1.2, .horn, k: 0.7, up: F)
+                P(H(-8, side * 10, 30), 2.0, H(-16, side * 16, 40), 1.0, .horn, k: 0.7, up: F)
             }
         case .bigEars:
-            // Already handled by the ear shape, but the veins need a colour.
-            break
+            // Elephant ears are huge fans set on the sides of the head.
+            for side in [Float(1), -1] {
+                P(H(-3, side * 12, 4), 11 * s.ears, H(-8, side * 24, -2), 9 * s.ears, .ear, k: 3, up: F, side: side)
+            }
         case .shell:
             // A banded carapace over the torso.
             P(simd_mix(pose.hip, pose.chest, V3(repeating: 0.15)) + V3(0, 0, hr * 0.75), 15 * s.chub,
@@ -378,7 +606,7 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             // A plume of feathers on top of the head.
             for i in 0..<3 {
                 let k = Float(i) - 1
-                P(H(-2 + k * 3, 0, 13), 2.2, H(-3 + k * 4, k * 1.5, 24 - abs(k) * 3), 0.8, .plume, k: 1.2, up: U)
+                P(H(-2 + k * 3, 0, 13), 2.6, H(-4 + k * 4.5, k * 1.8, 30 - abs(k) * 3.5), 0.9, .plume, k: 1.1, up: U)
             }
         case .lure:
             // A dangling lure on a stalk above the head.
@@ -387,12 +615,49 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         case .webbed:
             break
         case .pouches:
-            for side in [Float(1), -1] {
-                P(H(2, side * 5.0, -8), 5.0, H(4, side * 6.5, -15), 4.0, .acc, k: 2.5, up: U)
-            }
-        case .forkedTail, .pointedWings:
-            // These two are drawn with the body itself, not as extra pieces.
+            // A kangaroo's pouch sits on the belly, not on the cheeks.
+            P(pose.chest + V3(2, 0, -hr * 0.35), 7.5 * s.chub, pose.hip + V3(4, 0, -hr * 0.15), 6.5 * s.chub, .acc, k: 2.4, up: dorsal)
+        case .forkedTail, .pointedWings, .flatBill, .hookedBeak, .hugeBill, .bentBill, .longBeak, .fanTail, .stinger, .limbless, .upright:
+            // These are drawn with the body itself, not as extra pieces.
             break
+        case .horns:
+            for side in [Float(1), -1] {
+                P(H(-1, side * 6, 12), 4.8, H(-8, side * 18, 26), 2.8, .horn, k: 0.8, up: F)
+                P(H(-8, side * 18, 26), 2.8, H(-2, side * 26, 36), 1.1, .horn, k: 0.7, up: F)
+            }
+        case .rhinoHorn:
+            P(H(10, 0, -2), 7.4, H(34, 0, 20), 1.2, .horn, k: 0.8, up: F)
+            P(H(3, 0, 2), 4.6, H(12, 0, 18), 1.0, .horn, k: 0.7, up: F)
+        case .beard:
+            P(H(8, 0, -8), 3.2, H(10, 0, -16), 1.6, .acc, k: 1.4, up: U)
+        case .wool:
+            // A sheep's fleece is a cloud of separate puffs, so the outline
+            // stays lumpy instead of blending back into a smooth ball.
+            for t in [Float(0.04), 0.22, 0.40, 0.58, 0.76, 0.94] {
+                let c = simd_mix(pose.hip, pose.chest, V3(repeating: t))
+                P(c + dorsal * hr * 1.05, 11.2 * s.chub, c + dorsal * hr * 1.62, 9.6 * s.chub, .body, k: 0.7, up: dorsal)
+                for side in [Float(1), -1] {
+                    P(c + V3(0, side * hr * 1.18, 1), 10.4 * s.chub, c + V3(0, side * hr * 1.68, 5), 8.8 * s.chub, .body, k: 0.65, up: dorsal)
+                }
+            }
+            P(pose.hip + V3(-hr * 0.95, 0, 2), 11 * s.chub, pose.hip + V3(-hr * 1.42, 0, 5), 9.0 * s.chub, .body, k: 0.7, up: dorsal)
+            P(pose.chest + V3(hr * 0.62, 0, 1), 10 * s.chub, pose.chest + V3(hr * 1.08, 0, 4), 8.0 * s.chub, .body, k: 0.7, up: dorsal)
+            // A woolly crown sits above the dark face.
+            P(H(-2, 0, 10), 9.5 * hs, H(-4, 0, 16), 8.0 * hs, .body, k: 1.2, up: U)
+        case .claws:
+            for side in [Float(1), -1] {
+                let base = pose.chest + V3(16, side * 14, 0)
+                let knuckle = base + V3(18, side * 14, 6)
+                P(base, 9.8, knuckle, 8.4, .claw, k: 1.3, up: U)
+                P(knuckle, 8.4, knuckle + V3(22, side * 6.0, 3.0), 3.0, .claw, k: 1.0, up: U)
+                P(knuckle + V3(8, side * 2, 1), 3.4, knuckle + V3(24, side * -3, 0), 1.4, .claw, k: 0.8, up: U)
+            }
+        case .ridges:
+            for i in 0..<6 {
+                let t = 0.08 + Float(i) * 0.15
+                let c = simd_mix(pose.hip, pose.chest, V3(repeating: t))
+                P(c + dorsal * hr * 0.7, 2.4, c + dorsal * (hr * 0.7 + 5.5), 0.6, .spike, k: 0.5, up: V3(0, 1, 0))
+            }
         }
     }
     return bones

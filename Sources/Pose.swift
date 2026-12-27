@@ -246,6 +246,7 @@ final class Animator {
     /// Set when the current character comes from the declarative catalogue.
     /// The catalogue species share one parameterised body plan, so the animator
     /// only needs to know which gait the profile asks for.
+    var isCatalog = false
     var catalogGait: Gait = .walk
     var catalogAspect: Aspect = .quadruped
     /// The species profile, so the pose can honour its proportions.
@@ -316,7 +317,19 @@ final class Animator {
         if keepRoll { pose.rollY = goal.rollY; motion.rollY = 0 }
         pose.squash = max(-0.22, min(0.22, pose.squash)); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck)
         pose.earBack = max(-0.15, min(1, pose.earBack))
-        if act != .roll { pose.tailUp = max(-0.35, pose.tailUp); pose.tailCurl = max(-0.12, pose.tailCurl) }
+        if act != .roll {
+            // Cats keep the tail above the ground. A horse, a cow, a kangaroo
+            // or a seahorse hangs or curls the tail, so those animals are
+            // allowed to point it further down.
+            var tailFloor: Float = -0.35
+            if isCatalog {
+                if catalogProfile.extras.contains(.upright) { tailFloor = -1.45 }
+                else if catalogProfile.extras.contains(.pouches) { tailFloor = -1.05 }
+                else if catalogProfile.legs == .hoofed && catalogProfile.tailLen >= 1.0 { tailFloor = -1.28 }
+            }
+            pose.tailUp = max(tailFloor, pose.tailUp)
+            pose.tailCurl = max(-0.12, pose.tailCurl)
+        }
     }
 
     var eyes: EyeMode {
@@ -430,7 +443,11 @@ final class Animator {
         if isSquirrel { return squirrelTarget() }
         if isGiraffe { return giraffeTarget() }
         if isBird { return birdTarget() }
-        if catalogAspect != .quadruped || catalogGait != .walk { return catalogTarget() }
+        // Every catalogue species uses the parameterised body plan, including
+        // the walking quadrupeds. Those used to fall through to the cat pose,
+        // so a cow, a horse and a lion all stood like a cat and ignored the
+        // neck, leg and body proportions in their profile.
+        if isCatalog { return catalogTarget() }
         var p = Pose()
         let breathe = sin(time * 2.4)
         switch act {
@@ -885,9 +902,9 @@ final class Animator {
     /// It scuttles sideways rather than forwards, so the whole body yaws with the gait.
     private func crabTarget() -> Pose {
         var p = Pose()
-        p.hip = V3(-6, 0, 26)
-        p.chest = V3(8, 0, 29)
-        p.head = V3(20, 0, 32)
+        p.hip = V3(-6, 0, 24)
+        p.chest = V3(8, 0, 26)
+        p.head = V3(20, 0, 29)
         p.headPitch = 0.02
         p.headRoll = 0
         p.headYaw = 0
@@ -900,8 +917,8 @@ final class Animator {
         p.tailSide = 0
         p.tailSideCurl = 0
         p.tailWave = 0
-        p.hipR = 16.0
-        p.chestR = 16.5
+        p.hipR = 11.0
+        p.chestR = 11.5
         p.squash = 0
         p.lift = 0
         p.eyeOpen = 1
@@ -945,7 +962,7 @@ final class Animator {
         case .sleep, .lieDown:
             p.hip = V3(-7, 0, 13); p.chest = V3(7, 0, 15); p.head = V3(19, 0, 16 + breathe * 0.5)
             p.headPitch = 0.14
-            p.hipR = 15; p.chestR = 15
+            p.hipR = 11; p.chestR = 11.5
         case .leftPaw, .rightPaw, .bothPaws:
             // A crab snaps its claws shut.
             let k = t < 0.08 ? t / 0.08 : max(0, 1 - (t - 0.08) / 0.32)
@@ -1266,6 +1283,62 @@ final class Animator {
         return p
     }
 
+    /// Catalogue animals keep their own body plan when they sit or lie down.
+    /// The generic sit pose is a cat, which would turn a cow, a spider or a
+    /// fish into the same upright blob.
+    private func catalogSit(_ p: inout Pose, loaf: Bool) {
+        let b = sin(time * 2.1)
+        switch catalogAspect {
+        case .fish, .cetacean, .serpent, .jelly, .cephalopod:
+            // These animals do not sit up. They only settle a little lower.
+            let drop: Float = loaf ? 4 : 1.5
+            p.hip.z -= drop; p.chest.z -= drop; p.head.z -= drop
+        case .arachnid, .insect:
+            let drop: Float = loaf ? 5 : 2
+            p.hip.z -= drop; p.chest.z -= drop; p.head.z -= drop * 0.8
+        case .bird:
+            let drop: Float = loaf ? 10 : 6
+            p.hip.z -= drop; p.chest.z -= drop * 0.7; p.head.z -= drop * 0.45
+            p.hl.z = 5; p.hr.z = 5
+        default:
+            if catalogGait == .hop && catalogProfile.extras.contains(.pouches) {
+                // A kangaroo sits on its haunches with the tail braced behind.
+                p.hip = V3(-6, 0, 18 + b * 0.3)
+                p.chest = V3(2, 0, 40 + b * 0.4)
+                p.head = V3(8, 0, 60 + b * 0.5)
+                p.hipR = 12.4; p.chestR = 9.8
+                p.hl = V3(-2, 10, 5); p.hr = V3(-2, -10, 5)
+                p.fl = V3(10, 4, 28); p.fr = V3(10, -4, 28)
+                p.tailUp = -0.72; p.tailCurl = 0.02
+            } else {
+                // A four-legged animal lowers its hindquarters and keeps its
+                // own body thickness, rather than sitting up like a cat.
+                let bodyGirth = min(catalogProfile.girth, 1.20)
+                let long = catalogProfile.bodyLen
+                p.hip = V3(-14 * long, 0, loaf ? 16 : 20)
+                p.chest = V3(8 * long, 0, loaf ? 16 : 28 + b * 0.4)
+                p.head = V3(20 * long, 0, loaf ? 22 : 46 + b * 0.5 + (catalogProfile.neck - 1) * 14)
+                p.hipR = 14.5 * bodyGirth; p.chestR = 13.5 * bodyGirth
+                p.fl = V3(12, 7, 5); p.fr = V3(12, -7, 5)
+                p.hl = V3(loaf ? -8 : -4, 10, 5); p.hr = V3(loaf ? -8 : -4, -10, 5)
+                if catalogProfile.head == .flat && catalogProfile.gait == .waddle {
+                    p.hip = V3(-24, 0, loaf ? 16 : 20); p.chest = V3(8, 0, loaf ? 16 : 22)
+                    p.head = V3(28, 0, loaf ? 22 : 30)
+                    p.hipR = 16.0; p.chestR = 15.4
+                }
+                if catalogProfile.legs == .hoofed && catalogProfile.tailLen >= 1.0 {
+                    p.tailUp = -1.05; p.tailCurl = 0.03
+                } else {
+                    p.tailUp = loaf ? 0.05 : 0.35
+                }
+            }
+        }
+        if loaf {
+            p.headPitch = 0.12
+            p.eyeOpen = 0.15
+        }
+    }
+
     /// The catalogue body plan: one parameterised pose driven by the species' gait.
     ///
     /// Every catalogue species shares this skeleton. The gait decides how the
@@ -1282,12 +1355,23 @@ final class Animator {
         // A horizontal swimmer lies flat; a serpent lies even flatter; the rest stand.
         switch catalogAspect {
         case .fish, .cetacean:
-            p.hip = V3(-18 * bodyLen, 0, 26); p.chest = V3(10 * bodyLen, 0, 29); p.head = V3(26 * bodyLen, 0, 30)
-            p.headPitch = 0.04
-            p.hipR = 15.5 * girth; p.chestR = 17.5 * girth
-            p.tailUp = 0.25; p.tailCurl = 0.05; p.tailWave = 0.55
-            p.fl = V3(12, 8, 4); p.fr = V3(12, -8, 4)
-            p.hl = V3(-14, 8, 4); p.hr = V3(-14, -8, 4)
+            if catalogProfile.extras.contains(.upright) {
+                // A seahorse holds its body upright, with the head at the top
+                // and a prehensile tail curling down toward the ground.
+                p.hip = V3(-2, 0, 22); p.chest = V3(2, 0, 38); p.head = V3(8, 0, 54)
+                p.headPitch = 0.18
+                p.hipR = 8.5 * girth; p.chestR = 10.5 * girth
+                p.tailUp = -1.15; p.tailCurl = 0.55; p.tailWave = 0.2
+                p.fl = V3(6, 5, 18); p.fr = V3(6, -5, 18)
+                p.hl = V3(-4, 5, 10); p.hr = V3(-4, -5, 10)
+            } else {
+                p.hip = V3(-18 * bodyLen, 0, 26); p.chest = V3(10 * bodyLen, 0, 29); p.head = V3(26 * bodyLen, 0, 30)
+                p.headPitch = 0.04
+                p.hipR = 15.5 * girth; p.chestR = 17.5 * girth
+                p.tailUp = 0.25; p.tailCurl = 0.05; p.tailWave = 0.55
+                p.fl = V3(12, 8, 4); p.fr = V3(12, -8, 4)
+                p.hl = V3(-14, 8, 4); p.hr = V3(-14, -8, 4)
+            }
         case .serpent:
             p.hip = V3(-18 * bodyLen, 0, 14); p.chest = V3(10 * bodyLen, 0, 15); p.head = V3(24 * bodyLen, 0, 17)
             p.headPitch = 0.06
@@ -1295,31 +1379,136 @@ final class Animator {
             p.tailUp = 0.12; p.tailCurl = 0.06; p.tailWave = 0.7
             p.fl = V3(10, 9, 3); p.fr = V3(10, -9, 3)
             p.hl = V3(-14, 9, 3); p.hr = V3(-14, -9, 3)
+            if !catalogProfile.extras.contains(.limbless) {
+                // A lizard stands on four legs, higher than a snake, so the
+                // legs can read instead of disappearing into a ground-hugging tube.
+                p.hip.z += 10; p.chest.z += 10; p.head.z += 11
+                p.hipR = 11.2 * girth; p.chestR = 10.4 * girth
+            }
         case .jelly:
             p.hip = V3(-6, 0, 16); p.chest = V3(4, 0, 30); p.head = V3(4, 0, 32)
             p.headPitch = 0.0
             p.hipR = 9 * girth; p.chestR = 10 * girth
             p.tailUp = 0; p.tailCurl = 0
+            p.eyeOpen = 0
             p.fl = V3(4, 6, 12); p.fr = V3(4, -6, 12)
             p.hl = V3(-4, 6, 10); p.hr = V3(-4, -6, 10)
         case .arachnid, .insect:
-            p.hip = V3(-10 * bodyLen, 0, 17); p.chest = V3(8 * bodyLen, 0, 18); p.head = V3(19 * bodyLen, 0, 19)
+            if catalogProfile.extras.contains(.claws) && !catalogProfile.extras.contains(.stinger) {
+                // A lobster lies long and low, with the claws held in front.
+                p.hip = V3(-16 * bodyLen, 0, 16); p.chest = V3(8 * bodyLen, 0, 17); p.head = V3(20 * bodyLen, 0, 18)
+                p.hipR = 7.2 * min(girth, 1.05); p.chestR = 7.6 * min(girth, 1.05)
+            } else if catalogProfile.extras.contains(.stinger) {
+                p.hip = V3(-12 * bodyLen, 0, 15); p.chest = V3(8 * bodyLen, 0, 16); p.head = V3(18 * bodyLen, 0, 17)
+                p.hipR = 7.6 * min(girth, 1.05); p.chestR = 7.8 * min(girth, 1.05)
+            } else if catalogAspect == .arachnid {
+                // A spider carries a round abdomen behind a smaller front body.
+                p.hip = V3(-12, 0, 18); p.chest = V3(4, 0, 20); p.head = V3(12, 0, 20)
+                p.hipR = 9.2 * min(girth, 1.0); p.chestR = 6.4 * min(girth, 1.0)
+            } else {
+                p.hip = V3(-10 * bodyLen, 0, 16); p.chest = V3(6 * bodyLen, 0, 17); p.head = V3(14 * bodyLen, 0, 18)
+                p.hipR = 7.2 * min(girth, 1.0); p.chestR = 6.6 * min(girth, 1.0)
+            }
             p.headPitch = 0.04
-            p.hipR = 11.0 * girth; p.chestR = 11.5 * girth
+            p.hip.z += 6; p.chest.z += 6; p.head.z += 6
             p.tailUp = 0.1; p.tailCurl = 0.05
             p.fl = V3(8, 9, 3); p.fr = V3(8, -9, 3)
             p.hl = V3(-9, 9, 3); p.hr = V3(-9, -9, 3)
+        case .cephalopod:
+            // An octopus sits as a rounded mantle, with the arms hanging down
+            // rather than standing on four mammal legs.
+            p.hip = V3(-3, 0, 26); p.chest = V3(3, 0, 34); p.head = V3(5, 0, 40)
+            p.headPitch = 0.02
+            p.hipR = 12.5 * min(girth, 1.18); p.chestR = 13.5 * min(girth, 1.18)
+            p.tailUp = 0; p.tailCurl = 0
+            p.fl = V3(6, 8, 8); p.fr = V3(6, -8, 8)
+            p.hl = V3(-6, 8, 8); p.hr = V3(-6, -8, 8)
+        case .bird:
+            // A bird stands on two legs, with the body held more upright than
+            // a mammal and the tail pointing back rather than curled over it.
+            let stand = (legLen - 1) * 20
+            p.hip = V3(-8 * bodyLen, 0, 30 + stand)
+            p.chest = V3(6 * bodyLen, 0, 40 + stand)
+            p.head = V3(14 * bodyLen, 0, 54 + stand + (neckLen - 1) * 24)
+            p.headPitch = 0.04
+            let bodyGirth = min(girth, 1.18)
+            p.hipR = 12.4 * bodyGirth; p.chestR = 12.8 * bodyGirth
+            p.fl = V3(4, 5, 28); p.fr = V3(4, -5, 28)
+            p.hl = V3(-2, 6.5, 5); p.hr = V3(-2, -6.5, 5)
+            p.tailUp = 0.16; p.tailCurl = 0.02; p.tailWave = 0.06
+            if neckLen > 1.6 {
+                // A swan, flamingo or ostrich keeps a level body, with the
+                // long neck rising from the chest rather than stacking the
+                // whole animal into one upright column.
+                p.hip = V3(-18 * bodyLen, 0, 24 + stand)
+                p.chest = V3(10 * bodyLen, 0, 28 + stand)
+                p.head = V3(16 * bodyLen, 0, 70 + stand + (neckLen - 1) * 28)
+                p.headPitch = 0.02
+                p.hipR = 13.2 * bodyGirth; p.chestR = 11.6 * bodyGirth
+                p.hl = V3(-6, 6.5, 5); p.hr = V3(-6, -6.5, 5)
+            }
         default:
             // A four-legged animal stands on four legs. Longer legs raise the body,
             // which is what makes an ostrich tall and a mouse low.
-            let stand = (legLen - 1) * 22
+            // A heavy body has to sit higher, or the belly swallows the legs.
+            let stand = (legLen - 1) * 22 + max(0, min(girth, 1.20) - 1.0) * 10 + (legLen < 0.75 ? 14 : 0)
             p.hip = V3(-17 * bodyLen, 0, 30 + stand); p.chest = V3(11 * bodyLen, 0, 31 + stand)
             p.head = V3(23 * bodyLen, 0, 54 + stand + (neckLen - 1) * 20)
             p.headPitch = 0.24
-            p.hipR = 14.5 * girth; p.chestR = 13.5 * girth
+            // Keep the torso from swelling so far that it swallows the legs.
+            let bodyGirth = min(girth, 1.20)
+            p.hipR = 14.5 * bodyGirth; p.chestR = 13.5 * bodyGirth
             p.fl = V3(13, 7, 5); p.fr = V3(13, -7, 5)
             p.hl = V3(-20, 7.5, 5); p.hr = V3(-20, -7.5, 5)
+            if catalogProfile.aspect == .quadruped && catalogProfile.muzzle == .long && catalogProfile.ears == .tiny && catalogProfile.legLen < 0.6 {
+                // A mole stands low, with the snout out front and the big
+                // digging paws planted ahead of the chest.
+                p.headPitch = 0.02
+            }
+            if catalogProfile.ears == .tiny && catalogProfile.head == .round && catalogProfile.muzzle == .blunt && catalogProfile.girth >= 1.14 && catalogProfile.tailLen < 0.4 {
+                // A sloth hangs its long arms forward and out from a rounded body.
+                p.chest.z += 2; p.head.z += 2
+            }
             p.tailUp = 0.98; p.tailCurl = 0.135; p.tailWave = 0.1
+            // A horse or a cow carries the tail down, not curled over the back
+            // like a cat. A kangaroo stands on its hind legs with the tail
+            // braced on the ground.
+            if catalogProfile.legs == .hoofed && catalogProfile.tailLen >= 1.0 {
+                p.tailUp = -1.12; p.tailCurl = 0.03
+            }
+            if catalogProfile.extras.contains(.hump) {
+                // A camel carries the head high on a long neck, so the hump
+                // and the neck both break the outline.
+                p.head = V3(18 * bodyLen, 0, 64 + stand + (neckLen - 1) * 22)
+                p.headPitch = 0.08
+            }
+            if catalogProfile.extras.contains(.mane) && !catalogProfile.extras.contains(.ruff) {
+                // A horse holds the neck high and the head forward.
+                p.chest.z += 4
+                p.head = V3(26 * bodyLen, 0, 70 + stand + (neckLen - 1) * 18)
+                p.headPitch = 0.10
+            }
+            if catalogProfile.head == .flat && catalogProfile.gait == .waddle && catalogAspect == .quadruped {
+                // A hippo is a long barrel on short legs, with the heavy head
+                // carried low and forward so the muzzle can read.
+                p.hip = V3(-34, 0, 34); p.chest = V3(6, 0, 35); p.head = V3(38, 0, 38)
+                p.headPitch = 0.02
+                p.hipR = 14.4; p.chestR = 13.8
+                p.fl = V3(16, 9.0, 5); p.fr = V3(16, -9.0, 5)
+                p.hl = V3(-28, 9.5, 5); p.hr = V3(-28, -9.5, 5)
+                p.tailUp = 0.15; p.tailCurl = 0.04
+            }
+            if catalogGait == .hop && catalogProfile.extras.contains(.pouches) {
+                // A kangaroo stands on thick hind legs, with the chest high
+                // and the small forepaws held in front of the belly.
+                p.hip = V3(-10, 0, 28 + stand); p.chest = V3(0, 0, 52 + stand)
+                p.head = V3(8, 0, 72 + stand + (neckLen - 1) * 12)
+                p.headPitch = 0.04
+                p.hipR = 12.2; p.chestR = 9.6
+                p.hl = V3(-8, 11.0, 5); p.hr = V3(-8, -11.0, 5)
+                p.fl = V3(11, 4.0, 36); p.fr = V3(11, -4.0, 36)
+                p.tailUp = -0.78; p.tailCurl = 0.01
+            }
         }
         // The gait decides the motion.
         switch catalogGait {
@@ -1330,8 +1519,19 @@ final class Animator {
             p.hip.z += bob; p.chest.z -= bob * 0.6; p.head.z -= bob * 0.5
             p.head.x += sin(w * 2 + 0.6) * 0.9
             p.hip.y = sin(w) * 1.2; p.chest.y = -sin(w)
-            p.tailUp = 0.95 + sin(w * 2) * 0.07; p.tailSide = sin(w) * 0.32
-            p.tailCurl = 0.15; p.tailWave = 0.14; p.squash = sin(w * 2 + 0.5) * 0.022
+            // A horse or a cow keeps the tail hanging while it walks. Other
+            // walkers carry it up, the way a cat does.
+            if catalogProfile.legs == .hoofed && catalogProfile.tailLen >= 1.0 {
+                p.tailUp = -1.08 + sin(w * 2) * 0.04; p.tailSide = sin(w) * 0.22
+                p.tailCurl = 0.03; p.tailWave = 0.08
+            } else if catalogGait == .hop && catalogProfile.extras.contains(.pouches) {
+                p.tailUp = -0.70; p.tailSide = sin(w) * 0.12
+                p.tailCurl = 0.01; p.tailWave = 0.04
+            } else {
+                p.tailUp = 0.95 + sin(w * 2) * 0.07; p.tailSide = sin(w) * 0.32
+                p.tailCurl = 0.15; p.tailWave = 0.14
+            }
+            p.squash = sin(w * 2 + 0.5) * 0.022
         case .scamper:
             // Small, fast, jittery: many tiny steps and a quick body tremble.
             // The feet cycle faster than the body, so each one has to give
@@ -1465,13 +1665,13 @@ final class Animator {
                 p.head.y = sin(time * 40) * 0.5; p.hip.y = -sin(time * 40) * 0.5
             }
         case .sit:
-            sit(&p)
+            catalogSit(&p, loaf: false)
         case .lieDown:
-            loaf(&p)
+            catalogSit(&p, loaf: true)
         case .sleep:
-            if t < 0.45 { sit(&p) } else { loaf(&p) }
+            if t < 0.45 { catalogSit(&p, loaf: false) } else { catalogSit(&p, loaf: true) }
         case .loading:
-            sit(&p)
+            catalogSit(&p, loaf: false)
             p.headRoll = sin(time * 2.6) * 0.2; p.head.y = -sin(time * 2.6) * 2.5
         case .roll:
             p.rollY = rollAngle

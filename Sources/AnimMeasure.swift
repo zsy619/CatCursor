@@ -50,6 +50,7 @@ enum AnimMeasure {
         a.isSquirrel = s.animal.isSquirrel
         a.isGiraffe = s.animal.isGiraffe
         if !s.animal.isBespoke {
+            a.isCatalog = true
             a.catalogGait = s.animal.profile.gait
             a.catalogAspect = s.animal.profile.aspect
             a.catalogProfile = s.animal.profile
@@ -59,7 +60,7 @@ enum AnimMeasure {
     /// The animals with no ground contact to slip on.
     static func legless(_ s: Style) -> Bool {
         switch s.animal {
-        case .fish, .shark, .dolphin, .octopus, .jellyfish, .koi, .piranha, .seahorse, .anglerfish: return true
+        case .fish, .shark, .dolphin, .octopus, .jellyfish, .koi, .piranha, .seahorse, .anglerfish, .snake: return true
         default: return false
         }
     }
