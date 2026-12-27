@@ -29,6 +29,34 @@ enum SelfTest {
         f = fresh(); for _ in 0..<40 { var m = at(900, 500); m.leftClicks = 1; f.step(0.5, m) }
         check("survives a slow computer", simd_length(f.anim.pose.head) < 95)
         f = fresh(); check("slow move walks", run(1, f) { t, _ in at(500 + 90 * t, 500) }.contains(.walk))
+        // The spring has to stay stable at any frame rate the display may
+        // be running at, and it has to survive a step long enough to look
+        // like the app was frozen.
+        //
+        // What is checked is that it settles on the goal and does not
+        // overshoot it by much. The goal is the animal's own position, so
+        // the test is about the spring and not about the animal.
+        var worstOvershoot: Float = 0
+        for fps in [Float(30), 60, 120, 144] {
+            var p = Pose(), v = Pose.still
+            var g = Pose(); g.head = V3(40, 20, 90); g.chest = V3(30, 10, 60)
+            let goal = simd_length(g.head)
+            var peak: Float = 0
+            for _ in 0..<600 {
+                Pose.spring(&p, &v, g, 46, 1.0 / fps)
+                peak = max(peak, simd_length(p.head))
+            }
+            // It has to arrive, and it must not have flown past the goal.
+            let arrived = abs(simd_length(p.head) - goal) < 1.0
+            if !arrived { worstOvershoot = 999 }
+            else { worstOvershoot = max(worstOvershoot, (peak - goal) / goal) }
+        }
+        check("the spring holds at every frame rate", worstOvershoot < 0.35, String(format: "%.2f", worstOvershoot))
+        var p2 = Pose(), v2 = Pose.still
+        var g2 = Pose(); g2.head = V3(50, 0, 120)
+        let goal2 = simd_length(g2.head)
+        Pose.spring(&p2, &v2, g2, 46, 0.5)
+        check("the spring holds after a long stall", abs(simd_length(p2.head) - goal2) < goal2 * 0.35, "\(simd_length(p2.head))")
         f = fresh(); check("left click", run(0.1, f) { _, i in var m = at(500, 500); m.leftClicks = i == 2 ? 1 : 0; return m }.contains(.leftPaw))
         f = fresh(); check("right click", run(0.1, f) { _, i in var m = at(500, 500); m.rightClicks = i == 2 ? 1 : 0; return m }.contains(.rightPaw))
         f = fresh(); check("middle click", run(0.1, f) { _, i in var m = at(500, 500); m.otherClicks = i == 2 ? 1 : 0; return m }.contains(.bothPaws))

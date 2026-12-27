@@ -175,7 +175,19 @@ struct Pose {
             let x = ap.bindMemory(to: Float.self), u = vp.bindMemory(to: Float.self), g = gp.bindMemory(to: Float.self), s = sp.bindMemory(to: Float.self), c = cp.bindMemory(to: Float.self)
             for i in 0..<x.count {
                 let w = rate * s[i]
-                for _ in 0..<steps { u[i] = (u[i] + w * w * h * (g[i] - x[i])) / (1 + 2 * c[i] * w * h); x[i] += u[i] * h }
+                // The step is taken in small enough pieces that the
+                // integration cannot go unstable, and the velocity is
+                // capped so that a single huge step cannot throw the
+                // pose apart.
+                for _ in 0..<steps {
+                    var du = (u[i] + w * w * h * (g[i] - x[i])) / (1 + 2 * c[i] * w * h)
+                    // The cap is generous enough that a fast move is never
+                    // slowed down, and tight enough that the pose cannot
+                    // fly off to infinity.
+                    if du > 400 { du = 400 } else if du < -400 { du = -400 }
+                    u[i] = du
+                    x[i] += u[i] * h
+                }
             }
         } } } } }
     }
