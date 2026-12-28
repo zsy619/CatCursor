@@ -31,7 +31,7 @@
 3. **骨骼视图（Show Bones）与窗口顶栏攀爬（Window Perching）**
    - 实时绘制红（脊柱）、蓝（四肢关节）、黄（末梢）关节点与虚线骨链，同时支持桌面悬浮层和控制中心预览。
    - 利用 `CGWindowListCopyWindowInfo` 优雅检测屏幕可见窗口顶栏，鼠标悬停窗口顶部时宠物会跳上顶栏巡逻或趴卧（无需强制辅助功能权限，取不到时自动静默降级）。
-4. **原生 4 标签控制中心（`NSTabView`）**
+4. **原生控制中心（左侧分页栏）**
    - **游乐场（Playground）**：可交互微缩桌面沙盒（拖拽毛线球 + 测试窗口顶栏攀爬）、12 格动作快捷触发与实时桌面控制。
    - **捏脸工坊（Make Your Own）**：完整 DIY 外观编辑器与光标行为设置；物种切换改为由 profile 驱动的通用规则（花纹与鼻子自动匹配），不再维护硬编码分支。
    - **骨骼与机制（Mechanism）**：居中 Metal 预览台、20 动作选择器、3×3 朝向方向盘、24 帧进度条、单帧步进与 0.25x/0.5x/1x 倍速播放。
@@ -74,13 +74,21 @@ CatCursor/
     ├── Follower.swift        # 光标追踪、窗口顶栏攀爬与行为状态机
     ├── Overlay.swift         # 桌面悬浮层、WindowPerchScanner、物理毛线球与自适应帧率
     ├── Still.swift           # 图标、缩略图与 24 帧透明 PNG 精灵图渲染导出
-    ├── Studio.swift          # 原生 4 标签 NSTabView 控制中心
+    ├── Studio.swift          # 左侧分页栏控制中心
+    ├── Theme.swift           # Telegram 浅色主题与共用控件
     ├── Sounds.swift          # AVAudioPlayer 音效管理
     ├── SystemPointerSize.swift # 读取/写入 macOS 系统鼠标指针大小
     ├── PointerSizeCheck.swift # 指针大小往返自测 (--pointersize)
     ├── AnimMeasure.swift     # 动画物理测量工具 (--measure)
     ├── LayoutCheck.swift     # CPU/着色器内存布局一致性检查 (--layoutcheck)
     ├── FramingCheck.swift    # 角色取景检查 (--framingcheck)
+    ├── AnatomyCheck.swift    # 物种解剖比例检查 (--anatomy)
+    ├── UndulateCheck.swift   # 身体波动检查 (--undulate)
+    ├── MultiLegCheck.swift   # 多足交替步态检查 (--multileg)
+    ├── StanceCheck.swift     # 物种站姿检查 (--stance)
+    ├── RenderBench.swift     # 渲染耗时基准 (--bench)
+    ├── BodyWave.swift        # 蛇与鱼沿脊柱行进的波动
+    ├── Safety.swift          # 单帧出错跳过、全局异常保活
     └── SelfTest.swift        # 逻辑自测 (--logictest)
 ```
 
@@ -113,6 +121,21 @@ open build/CatCursor.app
 # 取景自检：每个角色的缩略图必须完整、不偏、不大不小
 ./build/CatCursor.app/Contents/MacOS/CatCursor --framingcheck
 
+# 解剖自检：每个角色的头身比、颈长、腿数、面部坐标系必须符合它的物种
+./build/CatCursor.app/Contents/MacOS/CatCursor --anatomy
+
+# 身体波动自检：蛇和鱼的身体必须真的在波动
+./build/CatCursor.app/Contents/MacOS/CatCursor --undulate
+
+# 多足步态自检：蜘蛛与昆虫必须分两组交替迈步
+./build/CatCursor.app/Contents/MacOS/CatCursor --multileg
+
+# 站姿自检：火烈鸟必须单腿站立
+./build/CatCursor.app/Contents/MacOS/CatCursor --stance
+
+# 渲染耗时基准：逐个角色测每帧成本
+./build/CatCursor.app/Contents/MacOS/CatCursor --bench 60
+
 # 调试渲染
 ./build/CatCursor.app/Contents/MacOS/CatCursor --thumb 老虎 out.png   # 画廊缩略图取景
 ./build/CatCursor.app/Contents/MacOS/CatCursor --views 老虎 out.png   # 四视图
@@ -134,6 +157,11 @@ CPU 与 GPU 之间只有两次数据传递，而图元缓冲区是**直接 memcp
 |---|---|
 | `--layoutcheck` | 逐字段比对 Swift 与 Metal 的结构体定义，字段数、名字、顺序、字节数都要一致 |
 | `--framingcheck` | 把每个角色按画廊的方式渲染出来，量出它占了画面的多少、在不在正中间、有没有被裁掉 |
+| `--anatomy` | 从骨架的世界坐标量头身比、颈长、腿数，并比对**面部坐标系**与实绘头半径 |
+| `--undulate` | 量每个身体点的横向摆动与 S 形深度，确保蛇和鱼真的在波动 |
+| `--multileg` | 按足端轨迹的**相关性**把腿分组，确认蜘蛛分成 4+4、昆虫分成 3+3 且两组错相 |
+| `--stance` | 读同一瞬间着地的脚数，确认火烈鸟单腿、其余鸟双腿 |
+| `--bench` | 逐个角色测每帧渲染耗时，与 16.6 ms 的帧预算对照 |
 
 两道检查都用**注入缺陷**验证过：把当初那个 bug 放回去，两道检查都会立刻报错。
 
