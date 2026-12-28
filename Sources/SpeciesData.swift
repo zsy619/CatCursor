@@ -93,7 +93,7 @@ enum SpeciesData {
                                    bodyLen: 1.2, girth: 0.95, headSize: 1.05, tail: .classic, tailLen: 1.2,
                                    pattern: .solid, group: .wild))
         add("raccoon", SpeciesProfile(aspect: .quadruped, head: .wedge, ears: .round, muzzle: .blunt,
-                                      legs: .plantigrade, gait: .scamper, neck: 1.0, legLen: 0.85,
+                                      legs: .plantigrade, gait: .scamper, extras: [.whiskers], neck: 1.0, legLen: 0.85,
                                       bodyLen: 1.0, girth: 1.0, headSize: 1.0, tail: .ringed, tailLen: 1.0,
                                       pattern: .tuxedo, group: .wild))
         add("kangaroo", SpeciesProfile(aspect: .quadruped, head: .wedge, ears: .long, muzzle: .blunt,
@@ -115,7 +115,7 @@ enum SpeciesData {
 
         // MARK: Tiny companions
         add("mouse", SpeciesProfile(aspect: .quadruped, head: .round, ears: .bigEars, muzzle: .blunt,
-                                    legs: .digitigrade, gait: .scamper, neck: 0.8, legLen: 0.55, bodyLen: 0.85,
+                                    legs: .digitigrade, gait: .scamper, extras: [.whiskers], neck: 0.8, legLen: 0.55, bodyLen: 0.85,
                                     girth: 0.85, headSize: 1.05, tail: .classic, tailLen: 1.2,
                                     pattern: .solid, group: .small))
         add("hamster", SpeciesProfile(aspect: .quadruped, head: .round, ears: .round, muzzle: .blunt,
