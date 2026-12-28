@@ -181,6 +181,9 @@ if args.contains("--features") { exit(FeatureCheck.check() ? 0 : 1) }
 if args.contains("--air") { exit(AirCheck.check() ? 0 : 1) }
 if args.contains("--uicheck") { exit(UICheck.run() ? 0 : 1) }
 if args.contains("--uicolors") { exit(UIColorCheck.run() ? 0 : 1) }
+if args.contains("--pointercolor") { exit(PointerColorCheck.run() ? 0 : 1) }
+if args.contains("--pointerspeed") { exit(PointerSpeedCheck.run() ? 0 : 1) }
+if args.contains("--cursorimage") { exit(CursorImageProbe.run() ? 0 : 1) }
 if let i = args.firstIndex(of: "--bench"), args.count > i + 1 {
     exit(RenderBench.run(Int(args[i + 1]) ?? 40) ? 0 : 1)
 }

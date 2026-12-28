@@ -60,6 +60,56 @@ final class Model: ObservableObject {
         guard !followSystemPointer, ready else { return }
         SystemPointerSize.apply(pointerSize)
     }
+
+    // MARK: - The pointer's own colours and speed
+
+    /// The pointer's fill colour: the colour the arrow is drawn in.
+    @Published var pointerFill: String { didSet {
+        guard pointerFill != oldValue, ready else { return }
+        applyPointerColors()
+    } }
+    /// The pointer's outline colour: the colour drawn around the arrow.
+    @Published var pointerOutline: String { didSet {
+        guard pointerOutline != oldValue, ready else { return }
+        applyPointerColors()
+    } }
+    /// Whether the pointer has been given colours of its own.
+    ///
+    /// When this is off, the pointer keeps the colours the system gives it.
+    @Published var customizePointer: Bool { didSet {
+        d.set(customizePointer, forKey: "customizePointer")
+        guard ready else { return }
+        applyPointerColors()
+    } }
+    /// The mouse's tracking speed, from 0 (slowest) to 10 (fastest).
+    @Published var pointerSpeed: Double { didSet {
+        d.set(pointerSpeed, forKey: "pointerSpeed")
+        guard ready, customizePointerSpeed else { return }
+        SystemPointerSpeed.apply(pointerSpeed)
+    } }
+    /// Whether the application sets the tracking speed itself.
+    ///
+    /// When this is off, the speed is only shown, not changed.
+    @Published var customizePointerSpeed: Bool { didSet {
+        d.set(customizePointerSpeed, forKey: "customizePointerSpeed")
+        guard ready else { return }
+        if customizePointerSpeed { SystemPointerSpeed.apply(pointerSpeed) }
+    } }
+
+    /// Puts the pointer's colours over.
+    ///
+    /// The system keeps the pointer's colours in three preferences and
+    /// redraws the pointer when they change, so that is what happens here.
+    func applyPointerColors() {
+        guard customizePointer else {
+            SystemPointerColor.restoreSystemColors()
+            return
+        }
+        let fill = SystemPointerColor.Color(hex: pointerFill) ?? .black
+        let outline = SystemPointerColor.Color(hex: pointerOutline) ?? .white
+        SystemPointerColor.apply(fill: fill, outline: outline)
+    }
+
     @Published var loginError: String?
     /// The interface's appearance.
     ///
@@ -110,7 +160,9 @@ final class Model: ObservableObject {
             "selected": "midnight", "enabled": true, "size": 72, "opacity": 1,
             "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true,
             "sounds": true, "soundVolume": 0.5, "showBones": false, "windowPerching": true,
-            "followSystemPointer": false, "appearance": "light"
+            "followSystemPointer": false, "appearance": "light",
+            "customizePointer": false, "pointerFill": "000000", "pointerOutline": "FFFFFF",
+            "customizePointerSpeed": false, "pointerSpeed": 10
         ])
         selected = d.string(forKey: "selected") ?? "midnight"; enabled = d.bool(forKey: "enabled")
         size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity")
@@ -123,6 +175,16 @@ final class Model: ObservableObject {
         followSystemPointer = d.bool(forKey: "followSystemPointer")
         pointerSize = SystemPointerSize.liveScale
         appearance = Appearance(rawValue: d.string(forKey: "appearance") ?? "") ?? .light
+        // The pointer's colours are read from the system, so that the
+        // interface shows what the pointer actually is even when the user
+        // changed it in the system's own settings.
+        pointerFill = SystemPointerColor.fill.hex
+        pointerOutline = SystemPointerColor.outline.hex
+        customizePointer = d.bool(forKey: "customizePointer")
+        // The tracking speed is read from the system, so the slider starts
+        // where the system already is.
+        pointerSpeed = SystemPointerSpeed.current
+        customizePointerSpeed = d.bool(forKey: "customizePointerSpeed")
         // An environment override, so a snapshot or a check can look at the
         // dark interface without changing what the user has chosen. It is
         // not written back, so it cannot become the saved setting.

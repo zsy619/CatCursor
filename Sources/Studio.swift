@@ -1104,6 +1104,41 @@ struct CursorSettings: View {
             Toggle("跟随系统指针大小", isOn: $model.followSystemPointer)
             TGNote("原始鼠标大小默认 1.0，可调范围 0.5 到 10。此处修改会同步到系统指针；关闭「隐藏系统默认箭头」后即可看到效果。跟随系统时只读取系统当前大小，不改写它。")
             Divider()
+            TGSectionTitle("指针颜色")
+            Toggle("使用自定义指针颜色", isOn: $model.customizePointer)
+            HStack(spacing: 8) {
+                Text("内部颜色").lineLimit(1).fixedSize()
+                Spacer(minLength: 8)
+                ColorPicker("内部颜色", selection: Binding(
+                    get: { Color(nsColor: NSColor(hex: model.pointerFill)) },
+                    set: { c in model.pointerFill = NSColor(c).hex }
+                ), supportsOpacity: false).labelsHidden()
+            }
+            .disabled(!model.customizePointer)
+            HStack(spacing: 8) {
+                Text("边框颜色").lineLimit(1).fixedSize()
+                Spacer(minLength: 8)
+                ColorPicker("边框颜色", selection: Binding(
+                    get: { Color(nsColor: NSColor(hex: model.pointerOutline)) },
+                    set: { c in model.pointerOutline = NSColor(c).hex }
+                ), supportsOpacity: false).labelsHidden()
+            }
+            .disabled(!model.customizePointer)
+            TGNote("指针颜色是 macOS 辅助功能里的同一项设置：内部颜色是箭头本身的颜色，边框颜色是描边。关闭开关即恢复系统默认的黑箭头白边。")
+            Divider()
+            TGSectionTitle("指针移动速度")
+            Toggle("由本应用设置移动速度", isOn: $model.customizePointerSpeed)
+            HStack {
+                Text("跟踪速度").lineLimit(1)
+                Spacer(minLength: 8)
+                Text(String(format: "%.1f", model.pointerSpeed))
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(TG.link)
+            }
+            Slider(value: $model.pointerSpeed, in: SystemPointerSpeed.minimum...SystemPointerSpeed.maximum, step: 0.5)
+            .disabled(!model.customizePointerSpeed)
+            TGNote("跟踪速度与「系统设置 › 鼠标 › 跟踪速度」是同一个值，范围 0 到 10。关闭开关则只读取系统当前值，不改写它。")
+            Divider()
             Toggle("隐藏系统默认箭头", isOn: $model.hidePointer)
             Toggle("点击位置显示圆点", isOn: $model.showDot).disabled(!model.hidePointer)
             Toggle("打字时自动避让", isOn: $model.hideTyping)

@@ -1,0 +1,156 @@
+import AppKit
+
+/// Checks that the pointer's colours really reach the screen.
+///
+/// The pointer is drawn by the window server, and a screenshot of the screen
+/// does not include it. The only way to know what the pointer looks like is
+/// to read the image the system has drawn: `NSCursor.currentSystem` gives
+/// the pointer's own picture.
+///
+/// So the check writes a colour, asks the system to redraw the pointer, and
+/// then looks for that colour in the pointer's own image. A colour that only
+/// reached the preferences but not the screen would pass a check that read
+/// the preferences, and fail this one.
+enum PointerColorCheck {
+    /// The colour used for the check. It is deliberately unlike any colour
+    /// the system uses, so that finding it in the pointer proves it was the
+    /// check that put it there.
+    static let probe = SystemPointerColor.Color(red: 1, green: 0, blue: 0, alpha: 1)
+
+    /// The colours in the pointer's own image, with their pixel counts.
+    static func pointerColours() -> [(r: Int, g: Int, b: Int, count: Int)] {
+        var out: [(Int, Int, Int, Int)] = []
+        guard let cursor = NSCursor.currentSystem,
+              let tiff = cursor.image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff) else { return out }
+        var counts: [Int: Int] = [:]
+        for x in 0..<rep.pixelsWide {
+            for y in 0..<rep.pixelsHigh {
+                guard let c = rep.colorAt(x: x, y: y) else { continue }
+                if c.alphaComponent < 0.03 { continue }
+                let r = Int((c.redComponent * 255).rounded())
+                let g = Int((c.greenComponent * 255).rounded())
+                let b = Int((c.blueComponent * 255).rounded())
+                counts[(r << 16) | (g << 8) | b, default: 0] += 1
+            }
+        }
+        for (key, n) in counts.sorted(by: { $0.value > $1.value }) {
+            out.append(((key >> 16) & 255, (key >> 8) & 255, key & 255, n))
+        }
+        return out
+    }
+
+    /// Whether the pointer's image contains a colour.
+    static func contains(_ colour: SystemPointerColor.Color, in colours: [(r: Int, g: Int, b: Int, count: Int)]) -> Bool {
+        func part(_ v: Double) -> Int { Int((max(0, min(1, v)) * 255).rounded()) }
+        let target = (part(colour.red), part(colour.green), part(colour.blue))
+        return colours.contains { $0.r == target.0 && $0.g == target.1 && $0.b == target.2 && $0.count > 40 }
+    }
+
+    /// Runs the check.
+    ///
+    /// The system's own colours are remembered and put back at the end, so
+    /// that running the check does not leave the pointer in an odd state.
+    @discardableResult
+    static func run() -> Bool {
+        let originalFill = SystemPointerColor.fill
+        let originalOutline = SystemPointerColor.outline
+        let wasCustomized = SystemPointerColor.isCustomized
+
+        var ok = true
+        // The pointer starts as the system draws it: black on white.
+        SystemPointerColor.apply(fill: .black, outline: .white)
+        usleep(250_000)
+        let before = pointerColours()
+        let hadBlack = contains(.black, in: before)
+        if !hadBlack {
+            print("FAIL pointer colour: the pointer's own image does not contain the black it was given")
+            ok = false
+        }
+
+        // Now the probe colour.
+        SystemPointerColor.apply(fill: probe, outline: .white)
+        usleep(250_000)
+        let after = pointerColours()
+        let hasProbe = contains(probe, in: after)
+        if !hasProbe {
+            print("FAIL pointer colour: the colour was written but the pointer was not redrawn with it")
+            for c in after.prefix(6) { print(String(format: "    #%02X%02X%02X  %d px", c.r, c.g, c.b, c.count)) }
+            ok = false
+        }
+
+        // The colours have to come back the way they were.
+        if wasCustomized {
+            SystemPointerColor.apply(fill: originalFill, outline: originalOutline)
+        } else {
+            SystemPointerColor.restoreSystemColors()
+        }
+        usleep(250_000)
+        let restored = pointerColours()
+        let restoredRight = wasCustomized
+            ? contains(originalFill, in: restored)
+            : contains(.black, in: restored)
+        if !restoredRight {
+            print("FAIL pointer colour: the pointer's original colours were not restored")
+            ok = false
+        }
+
+        if ok {
+            print("PASS pointer colour: the colour reaches the pointer the system draws")
+        }
+        return ok
+    }
+}
+
+/// Checks that the tracking speed reaches the system's own storage.
+///
+/// The mouse's tracking speed lives in the global domain, and that domain
+/// keeps one value per host. A write to the wrong scope reads back
+/// correctly in the writing process and then disappears, so the check
+/// writes the value and then reads it back through a fresh path.
+enum PointerSpeedCheck {
+    /// Runs the check.
+    ///
+    /// The system's own speed is remembered and put back at the end.
+    @discardableResult
+    static func run() -> Bool {
+        let original = SystemPointerSpeed.current
+        var ok = true
+
+        for value in [2.0, 6.5, 4.0] {
+            let wrote = SystemPointerSpeed.apply(value)
+            // The value is read back from the domain, not from the writing
+            // process's own cache.
+            let back = SystemPointerSpeed.current
+            if !wrote || abs(back - value) > 0.001 {
+                print("FAIL pointer speed: wrote \(value), the system has \(back)")
+                ok = false
+            }
+        }
+
+        // The range is the system's own: the slider runs from 0 to 10.
+        // A value outside it has to be pulled back to the edge, not written
+        // as it is.
+        SystemPointerSpeed.apply(-5)
+        if SystemPointerSpeed.current < SystemPointerSpeed.minimum - 0.001 {
+            print("FAIL pointer speed: a value below the range was accepted")
+            ok = false
+        }
+        SystemPointerSpeed.apply(20)
+        if SystemPointerSpeed.current > SystemPointerSpeed.maximum + 0.001 {
+            print("FAIL pointer speed: a value above the range was accepted")
+            ok = false
+        }
+
+        SystemPointerSpeed.restore(original)
+        if abs(SystemPointerSpeed.current - original) > 0.001 {
+            print("FAIL pointer speed: the original speed was not restored")
+            ok = false
+        }
+
+        if ok {
+            print("PASS pointer speed: the tracking speed reaches the system")
+        }
+        return ok
+    }
+}
