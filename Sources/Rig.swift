@@ -26,7 +26,7 @@ struct Uniforms {
     var bbox = SIMD4<Float>()       // union screen bounds x0,y0,x1,y1
     var viewport = SIMD4<Float>()    // visible area in canvas units (w, h, 0, 0)
 }
-enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, spike, plate, frill, horn, fin, comb, beak, wattle, plume, shell, leaf, claw, snout, hoof, birdLeg }
+enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, spike, plate, frill, horn, fin, comb, beak, wattle, plume, shell, leaf, claw, snout, hoof, birdLeg, nostril }
 
 struct RigFrame {
     var prims: [Prim] = []
@@ -235,10 +235,25 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(H(7, 0, -3.5), 8.5 * hs, H(20, 0, -5.5), 5.0 * hs, .muzzle, k: 3.5, up: U)
     }
     if s.animal == .pig {
-        // The famous flat pink snout disc: a wide, short cylinder with two nostrils.
-        add(H(10, 0, -4.5), 9.5 * hs, H(18, 0, -5.5), 8.2 * hs, .snout, k: 2.5, up: U)
+        // The famous flat pink snout disc.
+        //
+        // A pig's snout is a flat round plate on the end of its face, not a
+        // ball. Drawn as one fat capsule it swallowed the nostrils and read
+        // as a snout of a dog, so it is built from a fan of narrow bars
+        // side by side, each of them a little shorter than the one beside
+        // it, which together make a flat oval.
+        let bars: [(Float, Float, Float)] = [
+            (-8.5, 1.9, 14.0), (-4.5, 2.5, 15.5), (0, 2.8, 16.2), (4.5, 2.5, 15.5), (8.5, 1.9, 14.0)
+        ]
+        for (y, r, xEnd) in bars {
+            add(H(11.5, y, -4.6), r * hs, H(xEnd, y, -5.0), r * 0.9 * hs, .snout, k: 2.2, up: U)
+        }
+        // The two nostrils are dark slits in the middle of the pink disc.
+        // They are their own part, so they can be their own colour, and
+        // they stand a little proud of the disc so they are not buried in
+        // it.
         for side in [Float(1), -1] {
-            add(H(15.5, side * 2.4, -5.2), 1.5 * hs, H(15.5, side * 2.4, -5.2), 1.5 * hs, .snout, k: 1.0, up: U)
+            add(H(17.4, side * 2.6, -4.2), 1.5 * hs, H(18.2, side * 2.6, -4.6), 1.2 * hs, .nostril, k: 0.9, up: U)
         }
     }
     if s.animal == .crab {
@@ -521,10 +536,25 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(H(7, 0, -3.5), 8.5 * hs, H(20, 0, -5.5), 5.0 * hs, .muzzle, k: 3.5, up: U)
     }
     if s.animal == .pig {
-        // The famous flat pink snout disc: a wide, short cylinder with two nostrils.
-        add(H(10, 0, -4.5), 9.5 * hs, H(18, 0, -5.5), 8.2 * hs, .snout, k: 2.5, up: U)
+        // The famous flat pink snout disc.
+        //
+        // A pig's snout is a flat round plate on the end of its face, not a
+        // ball. Drawn as one fat capsule it swallowed the nostrils and read
+        // as a snout of a dog, so it is built from a fan of narrow bars
+        // side by side, each of them a little shorter than the one beside
+        // it, which together make a flat oval.
+        let bars: [(Float, Float, Float)] = [
+            (-8.5, 1.9, 14.0), (-4.5, 2.5, 15.5), (0, 2.8, 16.2), (4.5, 2.5, 15.5), (8.5, 1.9, 14.0)
+        ]
+        for (y, r, xEnd) in bars {
+            add(H(11.5, y, -4.6), r * hs, H(xEnd, y, -5.0), r * 0.9 * hs, .snout, k: 2.2, up: U)
+        }
+        // The two nostrils are dark slits in the middle of the pink disc.
+        // They are their own part, so they can be their own colour, and
+        // they stand a little proud of the disc so they are not buried in
+        // it.
         for side in [Float(1), -1] {
-            add(H(15.5, side * 2.4, -5.2), 1.5 * hs, H(15.5, side * 2.4, -5.2), 1.5 * hs, .snout, k: 1.0, up: U)
+            add(H(17.4, side * 2.6, -4.2), 1.5 * hs, H(18.2, side * 2.6, -4.6), 1.2 * hs, .nostril, k: 0.9, up: U)
         }
     }
     if s.animal == .crab {

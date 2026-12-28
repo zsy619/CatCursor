@@ -319,10 +319,10 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     } else if (part == 25) {                                                                           // pig snout disc
         float shadeK = mix(.86, 1.08, clamp(nrm.y * .5 + .6, 0.0, 1.0));
         col = u.inner.rgb * shadeK;
-        // Two dark nostril dots near the tip of the snout.
-        float2 g = float2(l * 2.0, (uu + .18) * 1.6);
-        float nostril = 1.0 - smoothstep(.10, .20, length(g - float2(.34, 0.0)));
-        col = mix(col, u.fur.rgb * .55, nostril * smoothstep(.35, .75, f));
+    } else if (part == 28) {                                                                           // a pig's nostrils
+        // The nostrils are two dark slits in the middle of the pink disc.
+        // They are their own part, so they can be their own colour.
+        col = mix(u.fur.rgb * .45, u.line.rgb * .55, .5);
     } else if (part == 26) {                                                                           // giraffe hooves
         col = u.acc.rgb * mix(.80, 1.02, clamp(nrm.y * .5 + .6, 0.0, 1.0));
     } else if (part == 27) {                                                                        // a bird's legs and feet
