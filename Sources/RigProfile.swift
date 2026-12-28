@@ -561,15 +561,20 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             P(pose.head + V3(6, side * 3, 4), 1.4, pose.head + V3(26, side * 10, 12), 0.5, .claw, k: 0.8, up: U)
         }
     } else if prof.extras.contains(.stinger) {
-        // A scorpion carries its tail arched over the back, ending in a sting.
+        // A scorpion carries its tail arched over the back, ending in a
+        // sting. The tail sways, because the sting is held out ready and
+        // the tail is what moves it.
         let root = pose.hip + V3(-4, 0, 4)
-        let mid = root + V3(-12, 0, 18)
-        let crest = mid + V3(8, 0, 16)
-        let tip = crest + V3(12, 0, 5)
+        // The sway grows towards the sting, so the tip moves most and the
+        // base stays where it grows out of the body.
+        let sway = pose.tailSide * 9
+        let mid = root + V3(-12, sway * 0.35, 18)
+        let crest = mid + V3(8, sway * 0.75, 16)
+        let tip = crest + V3(12, sway, 5)
         P(root, 5.0, mid, 3.8, .tail, k: 1.8)
         P(mid, 3.8, crest, 2.8, .tail, k: 1.5)
         P(crest, 2.8, tip, 1.6, .tail, k: 1.2)
-        P(tip, 2.6, tip + V3(7, 0, -4), 0.5, .spike, k: 0.6)
+        P(tip, 2.6, tip + V3(7, sway * 0.2, -4), 0.5, .spike, k: 0.6)
     } else if prof.extras.contains(.forkedTail) {
         // A forked tail is two long streamers that splay apart, with a short
         // pair of feathers between them. The gap is what makes the shape
@@ -768,10 +773,19 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
         case .claws:
             for side in [Float(1), -1] {
                 let base = pose.chest + V3(16, side * 14, 0)
+                // The claw opens and closes. A lobster's claw is not a
+                // static shape: it works, and the two claws work a little
+                // out of step with each other, which is what makes a
+                // lobster look alive rather than drawn.
+                let open = sin(phase * 2 * .pi * 1.5 + (side > 0 ? 0 : 1.6))
                 let knuckle = base + V3(18, side * 14, 6)
                 P(base, 9.8, knuckle, 8.4, .claw, k: 1.3, up: U)
-                P(knuckle, 8.4, knuckle + V3(22, side * 6.0, 3.0), 3.0, .claw, k: 1.0, up: U)
-                P(knuckle + V3(8, side * 2, 1), 3.4, knuckle + V3(24, side * -3, 0), 1.4, .claw, k: 0.8, up: U)
+                // The upper half of the claw.
+                P(knuckle, 8.4, knuckle + V3(22 + open * 2.0, side * 6.0, 3.0 + open * 2.5), 3.0, .claw, k: 1.0, up: U)
+                // The lower half moves towards the upper one as the claw
+                // closes, so the gap between them is the claw's opening.
+                P(knuckle + V3(8, side * 2, 1), 3.4,
+                  knuckle + V3(24 - open * 3.0, side * -3, 0 - open * 3.0), 1.4, .claw, k: 0.8, up: U)
             }
         case .ridges:
             for i in 0..<6 {

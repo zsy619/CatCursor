@@ -52,7 +52,8 @@ enum FramingCheck {
         wide = wide * Double(p.bodyLen)
         tall = tall * Double(p.legLen)
         // A lobster is long, but the generic wide-body crop overshoots and
-        // leaves it tiny in the gallery square.
+        // leaves it tiny in the gallery square. Its claws reach out in
+        // front of it, so the crop has to leave room for them.
         if s.id == "lobster" { wide = min(wide, 1.58) }
         // A kiwi is compact, and a wide crop leaves it lost in the square.
         if s.animal == .kiwi { wide = 1.0 }
@@ -79,7 +80,9 @@ enum FramingCheck {
         // Claws reach forward and the sting arches back, so the crop follows
         // the body rather than the empty space behind the tail.
         if p.extras.contains(.stinger) { shift -= 22 }
-        if s.id == "lobster" { shift -= 10 }
+        // The lobster's claws open and close in front of it, so the crop is
+        // shifted forward to keep them and the body together in the middle.
+        if s.id == "lobster" { shift -= 16 }
         if p.extras.contains(.rhinoHorn) { shift -= 6 }
         if p.extras.contains(.forkedTail) { shift += 8 }
         if p.extras.contains(.hugeBill) { shift -= 8 }

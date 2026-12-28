@@ -1694,6 +1694,14 @@ final class Animator {
             p.headRoll = ripple * 0.08
             p.tailSide = ripple * 0.35
             p.squash = ripple * 0.025
+            if catalogProfile.extras.contains(.stinger) {
+                // A scorpion sweeps its tail from side to side, and the
+                // sweep is what keeps the sting ready. It is slower than
+                // the ripple of the legs, because a tail is heavy.
+                p.tailSide = sin(w * 1.0) * 0.85
+                p.tailCurl = 0.05 + sin(w * 1.0 + 0.8) * 0.06
+                p.tailUp = 0.3 + sin(w * 0.6) * 0.12
+            }
             // The same rule for the many-legged animals: their legs step.
             let fl0 = legStep(phase, groundDrift(), stanceShare, 4)
             let fr0 = legStep(phase + 0.5, groundDrift(), stanceShare, 4)
