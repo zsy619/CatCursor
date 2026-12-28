@@ -1,0 +1,56 @@
+#!/bin/zsh
+# The whole regression fence, in one place.
+#
+# Every check here is a measurement, not an opinion. The pet is drawn by
+# rules, and each of these rules can be read off the rig and compared with
+# what the animal really is.
+#
+# Run after any change:  ./regress.sh
+
+set -u
+cd "$(dirname "$0")" || exit 1
+B=./build/CatCursor.app/Contents/MacOS/CatCursor
+fail=0
+
+run() {
+  local name="$1"; shift
+  local out rc last
+  out=$("$@" 2>&1); rc=$?
+  last=$(printf '%s\n' "$out" | grep -E '^(PASS|FAIL|characters with)' | tail -1)
+  if [[ $rc -eq 0 ]]; then
+    printf '  PASS  %-14s %s\n' "$name" "$last"
+  else
+    printf '  FAIL  %-14s %s\n' "$name" "$last"
+    printf '%s\n' "$out" | grep -E '^    ' | head -8
+    fail=1
+  fi
+}
+
+echo "== CatCursor regression =="
+run layoutcheck  $B --layoutcheck
+run framingcheck $B --framingcheck
+run anatomy     $B --anatomy
+run undulate    $B --undulate
+run multileg    $B --multileg
+run stance      $B --stance
+run hooves      $B --hooves
+run features    $B --features
+run measure     $B --measure summary
+run bench       $B --bench 40
+run pointersize $B --pointersize
+
+rm -rf /tmp/catcursor-logictest && mkdir -p /tmp/catcursor-logictest
+out=$(CATCURSOR_DIR=/tmp/catcursor-logictest $B --logictest 2>&1)
+p=$(printf '%s\n' "$out" | grep -c '^PASS')
+f=$(printf '%s\n' "$out" | grep -c '^FAIL')
+if [[ "$f" == "0" ]]; then
+  printf '  PASS  %-14s %s checks\n' "logictest" "$p"
+else
+  printf '  FAIL  %-14s %s passed, %s failed\n' "logictest" "$p" "$f"
+  printf '%s\n' "$out" | grep '^FAIL' | head -8
+  fail=1
+fi
+
+echo
+if [[ $fail -eq 0 ]]; then echo "ALL GREEN"; else echo "SOMETHING FAILED"; fi
+exit $fail

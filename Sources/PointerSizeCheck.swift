@@ -18,7 +18,15 @@ enum PointerSizeCheck {
         func check(_ value: Float, _ label: String) {
             SystemPointerSize.apply(value)
             let back = SystemPointerSize.current
-            let scale = SystemPointerSize.liveScale
+            // The window server draws the cursor at its own pace, so the
+            // live scale is read again after it has had a moment to catch
+            // up. Without the wait the check fails at random, which teaches
+            // the reader to ignore it.
+            var scale = SystemPointerSize.liveScale
+            for _ in 0..<20 where abs(scale - value) >= 0.02 {
+                usleep(25_000)
+                scale = SystemPointerSize.liveScale
+            }
             let stored = abs(back - value) < 0.001
             let drawn = abs(scale - value) < 0.02
             print("apply \(value) -> stored \(back) scale \(scale) \(stored && drawn ? "OK" : "MISMATCH")")
