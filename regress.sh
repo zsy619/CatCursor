@@ -35,6 +35,7 @@ run multileg    $B --multileg
 run stance      $B --stance
 run hooves      $B --hooves
 run features    $B --features
+run air         $B --air
 run measure     $B --measure summary
 run bench       $B --bench 40
 run pointersize $B --pointersize

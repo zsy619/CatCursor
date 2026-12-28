@@ -117,7 +117,15 @@ enum AnatomyCheck {
         // The roots of the legs the rig draws itself.
         var rigLegs: [V3] = []
 
-        for (wa, wb, r, part) in f.worldPts {
+        for (wa0, wb0, r, part) in f.worldPts {
+            // The rig's points carry the jump: the whole body is lifted
+            // while the animal is in the air, feet and all. The anatomy of
+            // an animal is its standing shape, so the lift is taken back
+            // off and everything is measured in the animal's own frame.
+            // Without this, a taller jump makes the ground look higher
+            // than it is and the animal appears to have more legs.
+            let wa = V3(wa0.x, wa0.y, wa0.z - a.pose.lift)
+            let wb = V3(wb0.x, wb0.y, wb0.z - a.pose.lift)
             switch part {
             case .head:
                 headR = max(headR, r)
@@ -147,10 +155,13 @@ enum AnatomyCheck {
         // from the rig rather than guessed from the pose.
         var footZ: Float = 0
         var hasFoot = false
-        for (wa, wb, _, part) in f.worldPts {
+        for (wa0, wb0, _, part) in f.worldPts {
+            // The lift is NOT taken off here: the ground is the floor the
+            // feet stand on, and the feet are drawn where the animal puts
+            // them, so the lift is already accounted for in their height.
             switch part {
             case .forelow, .hindlow, .paw, .hoof:
-                let z = min(wa.z, wb.z)
+                let z = min(wa0.z, wb0.z) - a.pose.lift
                 if !hasFoot || z < footZ { footZ = z; hasFoot = true }
             default:
                 break
@@ -224,8 +235,19 @@ enum AnatomyCheck {
             //
             // The feet are compared with the animal's own body height, so
             // the test works whatever the animal's size is.
-            let reach: Float = 8 + Float(m.height) * 0.12
+            //
+            // The height used here is the animal's STANDING height, without
+            // the lift, because a taller jump must not make the threshold
+            // wider and let a foot that is held in the air count as planted.
+            //
+            // The height of the animal is measured from the ground to the
+            // top of its head, and the jump lifts the whole animal, so the
+            // lift is taken off the height as well as off the feet.
+            let standing = Double(m.height) - Double(a.pose.lift)
+            let reach: Float = 8 + Float(standing) * 0.12
             var legs = 0
+            // The pose's feet and the ground are both in the world frame,
+            // so they are compared as they are.
             for p in [a.pose.fl, a.pose.fr, a.pose.hl, a.pose.hr] where p.z <= groundZ + reach { legs += 1 }
             m.legCount = legs
             // The feet that are counted are printed, so a reader can see

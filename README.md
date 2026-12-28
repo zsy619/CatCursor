@@ -88,6 +88,7 @@ CatCursor/
     ├── StanceCheck.swift     # 物种站姿检查 (--stance)
     ├── HoofCheck.swift       # 蹄型检查 (--hooves)
     ├── FeatureCheck.swift    # 声明的特征是否真的被绘制 (--features)
+    ├── AirCheck.swift        # 腾空相检查 (--air)
     ├── RenderBench.swift     # 渲染耗时基准 (--bench)
     ├── BodyWave.swift        # 蛇与鱼沿脊柱行进的波动
     ├── Safety.swift          # 单帧出错跳过、全局异常保活
@@ -141,6 +142,9 @@ open build/CatCursor.app
 # 特征自检：物种资料里声明的每一个特征都必须真的被画出来
 ./build/CatCursor.app/Contents/MacOS/CatCursor --features
 
+# 腾空相自检：会跳的动物必须真的离地
+./build/CatCursor.app/Contents/MacOS/CatCursor --air
+
 # 渲染耗时基准：逐个角色测每帧成本
 ./build/CatCursor.app/Contents/MacOS/CatCursor --bench 60
 
@@ -171,6 +175,7 @@ CPU 与 GPU 之间只有两次数据传递，而图元缓冲区是**直接 memcp
 | `--stance` | 读同一瞬间着地的脚数，确认火烈鸟单腿、其余鸟双腿 |
 | `--hooves` | 数每只脚底下的蹄瓣数，确认马驴单趾、牛羊鹿驼偶蹄 |
 | `--features` | 问骨架「你到底画了什么」，与物种资料里声明的特征逐条比对 |
+| `--air` | 读一个周期里身体离地的高度与着地脚数，确认会跳的动物真的腾空 |
 | `--bench` | 逐个角色测每帧渲染耗时，与 16.6 ms 的帧预算对照 |
 
 两道检查都用**注入缺陷**验证过：把当初那个 bug 放回去，两道检查都会立刻报错。

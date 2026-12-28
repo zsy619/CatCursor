@@ -1753,27 +1753,55 @@ final class Animator {
             p.tailSide = sin(w * 1.6 - 1.4) * 0.35
             p.tailSideCurl = sin(w * 1.6 - 1.4) * 0.28
         case .hop:
-            // Crouch, launch, glide, land. A hopping animal is airborne for
-            // most of the cycle, and the feet have to travel with the body
-            // while it is in the air, so they land where the body arrives.
+            // Crouch, launch, glide, land.
             //
-            // The feet touch down in the second half of the cycle, and from
-            // the moment they land they must stay over the ground, so they
-            // give back the distance the body covers from that point on.
-            let hop = max(0, sin(w))
-            p.lift = hop * 8.0
-            p.hip.z += hop * 3.0; p.chest.z += hop * 4.5; p.head.z += hop * 5.5
-            p.squash = -hop * 0.12
-            // The feet are on the ground only at the end of the cycle, while
-            // the body pushes off and flies over them, and while they are
-            // down they stay over the ground. The shared helper does exactly
-            // this, so the hop uses it rather than working it out again.
+            // A jump has a flight phase: the animal pushes off, leaves the
+            // ground entirely and comes back down. Lifting the body while
+            // the feet stay planted is a bounce, not a jump, and it is what
+            // the hop used to do.
+            //
+            // The cycle is in four parts: the crouch, where the body
+            // gathers itself; the push-off, where it goes up; the flight,
+            // where nothing touches the ground; and the landing, where the
+            // feet take the weight again.
+            let t = frac(phase)
+            // The flight is the middle of the cycle. It is zero at the start
+            // and at the end, so the animal is on the ground when it
+            // starts and when it lands.
+            let flight = smooth((t - 0.16) / 0.28) * smooth((0.84 - t) / 0.28)
+            // A kangaroo and a jerboa bound much higher than a rabbit,
+            // because they push off with their hind legs rather than
+            // hopping on all four.
+            let bound = catalogProfile.extras.contains(.pouches)
+                || (catalogProfile.ears == .bigEars && catalogProfile.bodyLen < 0.9)
+            let height: Float = bound ? 22.0 : 13.0
+            p.lift = flight * height
+            p.hip.z += flight * height * 0.42
+            p.chest.z += flight * height * 0.68
+            p.head.z += flight * height * 0.85
+            // The animal stretches out as it rises and gathers itself as it
+            // falls, which is what gives a jump its arc.
+            p.squash = -flight * (bound ? 0.15 : 0.10)
+            p.headPitch += flight * 0.10
+            // The feet are moved by the shared helper, which is the one
+            // rule every gait obeys: a planted foot does not move in the
+            // world.
+            //
+            // The jump needs one thing the helper cannot do on its own.
+            // The whole body is lifted by `lift`, and the lift applies to
+            // every point, so the feet would rise with the body and the
+            // animal would never leave the ground. The feet are therefore
+            // taken down by the same amount, and then tucked up by a
+            // little, so that during the flight they are clear of the
+            // ground and during the stance they are exactly on it.
+            let tuck: Float = flight * (bound ? 9.0 : 6.0)
+            let drop = flight * height
             let hl0 = foot(phase + 0.5, 6, 24), hr0 = foot(phase + 0.5, 6, 24)
             let fl0 = foot(phase + 0.5, 6, 24), fr0 = foot(phase + 0.5, 6, 24)
-            p.hl = V3(p.hl.x + hl0.x, p.hl.y, p.hl.z + hl0.z)
-            p.hr = V3(p.hr.x + hr0.x, p.hr.y, p.hr.z + hr0.z)
-            p.fl = V3(p.fl.x + fl0.x, p.fl.y, p.fl.z + fl0.z)
-            p.fr = V3(p.fr.x + fr0.x, p.fr.y, p.fr.z + fr0.z)
+            p.hl = V3(p.hl.x + hl0.x, p.hl.y, p.hl.z + hl0.z - drop + tuck)
+            p.hr = V3(p.hr.x + hr0.x, p.hr.y, p.hr.z + hr0.z - drop + tuck)
+            p.fl = V3(p.fl.x + fl0.x, p.fl.y, p.fl.z + fl0.z - drop + tuck)
+            p.fr = V3(p.fr.x + fr0.x, p.fr.y, p.fr.z + fr0.z - drop + tuck)
         }
 
         // The action overrides the gait.
