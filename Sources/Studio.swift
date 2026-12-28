@@ -51,64 +51,59 @@ final class ControlCenterController: NSViewController {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    deinit {
+        if let o = appearanceObserver { NotificationCenter.default.removeObserver(o) }
+    }
+
+    /// The window's background follows the palette, so a dark interface does
+    /// not sit on a white frame.
+    private var appearanceObserver: NSObjectProtocol?
     override func loadView() {
         let root = NSHostingView(rootView: ControlCenterView(model: model, overlay: overlay, state: state)
-            .preferredColorScheme(.light)
+            .preferredColorScheme(model.isDarkAppearance ? .dark : .light)
             .tint(TG.accent))
         root.frame = NSRect(x: 0, y: 0, width: 1100, height: 760)
         self.view = root
+        appearanceObserver = NotificationCenter.default.addObserver(
+            forName: .catCursorAppearanceChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.view.window?.backgroundColor = TG.nsBg
+            self?.view.needsDisplay = true
+        }
     }
 }
 
 struct ControlCenterView: View {
     @ObservedObject var model: Model
+    /// The palette bus. The colours are plain values, so this is what tells
+    /// the view that it has to draw itself again after the palette moved.
+    @ObservedObject private var bus = TG.bus
     let overlay: Overlay
     @ObservedObject var state: ControlCenterState
 
-    private let pages: [(String, String)] = [
-        ("游乐场", "Playground"),
-        ("捏脸工坊", "Make Your Own"),
-        ("骨骼与机制", "Mechanism"),
-        ("帧动画表", "Sprite Sheet")
+    /// The pages of the control centre.
+    ///
+    /// Each one has an icon, because a source list without icons is harder
+    /// to scan than one with them, and Telegram's own menus use an icon
+    /// beside every entry.
+    private let pages: [(String, String, String)] = [
+        ("游乐场", "Playground", "figure.cat.and.playground"),
+        ("捏脸工坊", "Make Your Own", "wand.and.stars"),
+        ("骨骼与机制", "Mechanism", "point.3.connected.trianglepath.dotted"),
+        ("帧动画表", "Sprite Sheet", "square.grid.2x2"),
     ]
+
+    /// The focus ring, which is how the keyboard shows where it is.
+    @FocusState private var focus: Int?
+    /// The number of pages in the source list.
+    private let pageCount = 4
+    /// The page the pointer is on, so the row can react to it.
+    @State private var hoverPage: Int?
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 10) {
-                    Image(nsImage: Thumbs.image(model.current)).resizable().frame(width: 36, height: 36)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("喵趣光标").font(.system(size: 15, weight: .semibold)).foregroundStyle(TG.text)
-                        Text(model.current.displayName).font(.system(size: 12)).foregroundStyle(TG.secondary).lineLimit(1)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 16)
-                .padding(.bottom, 12)
-
-                ForEach(pages.indices, id: \.self) { i in
-                    Button { state.tab = i } label: {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(pages[i].0).font(.system(size: 14, weight: state.tab == i ? .semibold : .regular))
-                            Text(pages[i].1).font(.system(size: 11))
-                                .foregroundStyle(state.tab == i ? Color.white.opacity(0.82) : TG.secondary)
-                        }
-                        .foregroundStyle(state.tab == i ? Color.white : TG.text)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(state.tab == i ? TG.selected : Color.clear)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                Spacer()
-            }
-            .frame(width: 188)
-            .background(TG.bg)
-
+            sidebar
             Rectangle().fill(TG.separator).frame(width: 1)
-
             Group {
                 switch state.tab {
                 case 1: WorkshopTab(model: model)
@@ -120,6 +115,127 @@ struct ControlCenterView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(TG.bg)
+        .preferredColorScheme(model.isDarkAppearance ? .dark : .light)
+    }
+
+    /// The source list on the left.
+    ///
+    /// The header carries the current character, which is what the user
+    /// wants to see first, and the list below it carries the pages. The
+    /// selected page is filled with the accent, the way Telegram fills the
+    /// active entry in its own menus.
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Image(nsImage: Thumbs.image(model.current)).resizable()
+                    .frame(width: 36, height: 36)
+                    .clipShape(RoundedRectangle(cornerRadius: TG.radiusSmall, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("喵趣光标").font(.system(size: 14, weight: .semibold)).foregroundStyle(TG.text)
+                    Text(model.current.displayName).font(.system(size: 11)).foregroundStyle(TG.secondary).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
+
+            // A hairline, the way Telegram separates the header of a list
+            // from the list itself.
+            Rectangle().fill(TG.separator).frame(height: 1)
+                .padding(.horizontal, 12)
+
+            VStack(spacing: 2) {
+                ForEach(pages.indices, id: \.self) { i in
+                    Button { state.tab = i } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: pages[i].2)
+                                .font(.system(size: 13))
+                                .frame(width: 18)
+                                .foregroundStyle(state.tab == i ? TG.onAccent : TG.secondary)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(pages[i].0).font(.system(size: 13, weight: state.tab == i ? .semibold : .regular))
+                                Text(pages[i].1).font(.system(size: 11))
+                                    .foregroundStyle(state.tab == i ? TG.onAccent.opacity(0.8) : TG.secondary)
+                            }
+                            .foregroundStyle(state.tab == i ? TG.onAccent : TG.text)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: TG.radius, style: .continuous)
+                                .fill(state.tab == i ? TG.accent : (hoverPage == i ? TG.bgOver : Color.clear))
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hoverPage = $0 ? i : (hoverPage == i ? nil : hoverPage) }
+                    .focusEffect($focus, equals: i)
+                    .focused($focus, equals: i)
+                    .onTapGesture { focus = i }
+                    // The keyboard walks the list, and the page follows the
+                    // focus, the way Telegram's own menus behave.
+                    .onKeyPress(.upArrow) {
+                        let next = max(0, i - 1); focus = next; state.tab = next; return .handled
+                    }
+                    .onKeyPress(.downArrow) {
+                        let next = min(pageCount - 1, i + 1); focus = next; state.tab = next; return .handled
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+
+            Spacer(minLength: 0)
+
+            // The appearance lives at the foot of the list, because it is
+            // the one setting that applies to the whole application rather
+            // than to the pet.
+            VStack(spacing: 4) {
+                HStack(spacing: 8) {
+                    Image(systemName: "circle.lefthalf.filled")
+                        .font(.system(size: 12)).frame(width: 18).foregroundStyle(TG.secondary)
+                    Text("外观").font(.system(size: 12)).foregroundStyle(TG.secondary)
+                    Spacer(minLength: 0)
+                    Picker("", selection: $model.appearance) {
+                        ForEach(Model.Appearance.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    .labelsHidden()
+                    .controlSize(.mini)
+                    .tint(TG.accent)
+                }
+                .padding(.horizontal, 10)
+            }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 10)
+        }
+        .frame(width: 196)
+        .background(TG.bg)
+    }
+}
+
+/// Draws the focus ring, which is how a keyboard user knows where they are.
+///
+/// Telegram's focus colour is `activeLineFg`, and the ring is drawn in
+/// the accent colour so it reads against both the light and the dark
+/// palette.
+struct FocusEffect<Value: Hashable>: ViewModifier {
+    @FocusState.Binding var focus: Value?
+    let value: Value
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                RoundedRectangle(cornerRadius: TG.radius, style: .continuous)
+                    .strokeBorder(TG.focus, lineWidth: focus == value ? 2 : 0)
+                    .padding(-1)
+            )
+    }
+}
+
+extension View {
+    /// Marks a view as focusable, so the keyboard can move between them.
+    func focusEffect<Value: Hashable>(_ focus: FocusState<Value?>.Binding, equals value: Value) -> some View {
+        modifier(FocusEffect(focus: focus, value: value))
     }
 }
 
@@ -225,6 +341,9 @@ struct PlaygroundSandboxView: NSViewRepresentable {
         private var manualActUntil: CFTimeInterval = 0
         private var lastTriggerNonce = 0
         private var lastYarnNonce = 0
+        /// The palette can change while the sandbox is on screen, and the
+        /// stage is drawn by hand, so it has to be told to redraw.
+        var appearanceObserver: NSObjectProtocol?
 
         // Mini physical yarn ball inside sandbox
         private var yarnPos = CGPoint(x: 420, y: 150)
@@ -247,6 +366,9 @@ struct PlaygroundSandboxView: NSViewRepresentable {
             follower.jump(to: CGPoint(x: 200, y: 150))
         }
         required init?(coder: NSCoder) { fatalError() }
+        deinit {
+            if let o = appearanceObserver { NotificationCenter.default.removeObserver(o) }
+        }
 
         override func viewDidMoveToWindow() {
             link?.invalidate(); link = nil
@@ -298,7 +420,7 @@ struct PlaygroundSandboxView: NSViewRepresentable {
         override func draw(_ dirtyRect: NSRect) {
             guard let c = NSGraphicsContext.current?.cgContext else { return }
             // Telegram stage canvas
-            let bg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [NSColor(hex: "F7FBFD").cgColor, NSColor(hex: "E7F0F6").cgColor] as CFArray, locations: [0, 1])!
+            let bg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [NSColor(hex: TG.token.stageTop).cgColor, NSColor(hex: TG.token.stageBottom).cgColor] as CFArray, locations: [0, 1])!
             c.drawLinearGradient(bg, start: CGPoint(x: 0, y: bounds.height), end: CGPoint(x: 0, y: 0), options: [])
 
             // Subtle dot grid
@@ -318,7 +440,7 @@ struct PlaygroundSandboxView: NSViewRepresentable {
             c.saveGState()
             c.setShadow(offset: CGSize(width: 0, height: -4), blur: 10, color: NSColor(white: 0, alpha: 0.12).cgColor)
             let wp = CGPath(roundedRect: wr, cornerWidth: 10, cornerHeight: 10, transform: nil)
-            c.addPath(wp); c.setFillColor(NSColor.white.withAlphaComponent(0.92).cgColor); c.fillPath()
+            c.addPath(wp); c.setFillColor(NSColor(hex: TG.token.bg).withAlphaComponent(0.92).cgColor); c.fillPath()
             c.restoreGState()
             c.addPath(wp); c.setStrokeColor(NSColor(white: 0, alpha: 0.12).cgColor); c.setLineWidth(1); c.strokePath()
 
@@ -426,9 +548,18 @@ struct PlaygroundSandboxView: NSViewRepresentable {
         let h = SandboxHost(frame: .zero)
         h.model = model
         h.state = state
+        h.appearanceObserver = NotificationCenter.default.addObserver(
+            forName: .catCursorAppearanceChanged, object: nil, queue: .main
+        ) { [weak h] _ in h?.needsDisplay = true }
         return h
     }
     func updateNSView(_ nsView: SandboxHost, context: Context) {}
+    static func dismantleNSView(_ nsView: SandboxHost, coordinator: ()) {
+        if let o = nsView.appearanceObserver {
+            NotificationCenter.default.removeObserver(o)
+            nsView.appearanceObserver = nil
+        }
+    }
 }
 
 struct PlaygroundTab: View {
@@ -467,7 +598,7 @@ struct PlaygroundTab: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(TG.text)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(RoundedRectangle(cornerRadius: TG.radius).fill(Color.white.opacity(0.9)))
+                        .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bg.opacity(0.9)))
                     Button("抛掷沙盒毛线球") { state.playgroundYarnResetNonce += 1 }
                         .buttonStyle(Pill())
                 }.padding(10)
@@ -592,8 +723,20 @@ struct WorkshopTab: View {
     @State private var appliedSearch = ""
     /// The gallery group filter; nil means every group.
     @State private var group: AnimalGroup?
+    /// The group chip the pointer is on, so it can react to the pointer the
+    /// way Telegram's own menus do.
+    @State private var hoverGroup: AnimalGroup?
+    /// Whether the pointer is on the "全部" chip.
+    @State private var hoverAll = false
+    /// The character tile the pointer is on.
+    @State private var hoverTile: String?
     /// The pending search, so a new keystroke can replace the old wait.
     @State private var searchTask: Task<Void, Never>?
+    /// Which character the keyboard is on.
+    @FocusState private var gridFocus: String?
+    /// The grid is seven columns wide, so the up and down arrows move by
+    /// seven and the left and right by one.
+    private let gridColumns = 7
 
     var body: some View {
         // The hosting view can propose an unbounded height. Without a measured
@@ -684,17 +827,9 @@ struct WorkshopTab: View {
                 if !model.current.isBuiltin { Button("删除") { confirmDelete = model.current }.buttonStyle(Pill(danger: true)) }
             }
             // Search: the fastest way to reach one of many characters.
-            HStack(spacing: 6) {
-                Image(nsImage: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "") ?? NSImage())
-                    .resizable().frame(width: 13, height: 13).foregroundStyle(TG.secondary)
-                TextField("搜索角色名称…", text: $search)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .frame(height: 28)
-                if !search.isEmpty { Button("清除") { search = "" }.buttonStyle(Pill()) }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bgOver))
+            // It is Telegram's own field: a flat box with an outline that
+            // turns blue while the caret is in it.
+            TGSearchField(text: $search, placeholder: "搜索角色名称…")
             // The filter waits for the typing to settle, so a long name does
             // not rebuild the whole gallery on every keystroke.
             .onChange(of: search) { _, new in
@@ -711,23 +846,24 @@ struct WorkshopTab: View {
             Flow(gap: 5, centered: false) {
                 Button { group = nil } label: {
                     Text("全部 \(galleryItems.count)").font(.system(size: 12, weight: group == nil ? .semibold : .medium))
-                        .foregroundStyle(group == nil ? Color.white : TG.link)
+                        .foregroundStyle(group == nil ? TG.onAccent : TG.link)
                         .padding(.horizontal, 9).frame(height: 26)
-                        .background(RoundedRectangle(cornerRadius: TG.radius).fill(group == nil ? TG.accent : TG.bgOver))
+                        .background(RoundedRectangle(cornerRadius: TG.radius).fill(group == nil ? TG.accent : (hoverAll ? TG.bgRipple : TG.bgOver)))
                 }.buttonStyle(.plain)
+                .onHover { hoverAll = $0 }
                 ForEach(AnimalGroup.allCases) { g in
                     let n = galleryItems.filter { $0.group == g }.count
                     if n > 0 {
                         Button { group = g } label: {
                             Text("\(g.label) \(n)").font(.system(size: 12, weight: group == g ? .semibold : .medium))
-                                .foregroundStyle(group == g ? Color.white : TG.link)
+                                .foregroundStyle(group == g ? TG.onAccent : TG.link)
                                 .padding(.horizontal, 9).frame(height: 26)
-                                .background(RoundedRectangle(cornerRadius: TG.radius).fill(group == g ? TG.accent : TG.bgOver))
+                                .background(RoundedRectangle(cornerRadius: TG.radius).fill(group == g ? TG.accent : (hoverGroup == g ? TG.bgRipple : TG.bgOver)))
                         }.buttonStyle(.plain)
+                        .onHover { hoverGroup = $0 ? g : (hoverGroup == g ? nil : hoverGroup) }
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
             // The grid: a fixed column count, so every character gets the same cell
             // and the whole set can be scanned at a glance.
@@ -762,10 +898,17 @@ struct WorkshopTab: View {
                                         .foregroundStyle(s.id == model.selected ? TG.link : TG.text)
                                         .lineLimit(1).frame(width: 66)
                                 }.padding(.vertical, 4).padding(.horizontal, 3)
-                                .background(RoundedRectangle(cornerRadius: TG.radius).fill(s.id == model.selected ? TG.lightHover : TG.bgOver))
+                                .background(RoundedRectangle(cornerRadius: TG.radius).fill(s.id == model.selected ? TG.lightHover : (hoverTile == s.id ? TG.bgRipple : TG.bgOver)))
                                 .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(s.id == model.selected ? TG.accent : Color.clear, lineWidth: 1.5))
                                 .contentShape(Rectangle())
                             }.buttonStyle(.plain).id(s.id)
+                                .onHover { hoverTile = $0 ? s.id : (hoverTile == s.id ? nil : hoverTile) }
+                                .focused($gridFocus, equals: s.id)
+                                .focusEffect($gridFocus, equals: s.id)
+                                .onKeyPress(.leftArrow) { gridFocus = neighbour(items, from: s.id, by: -1); return .handled }
+                                .onKeyPress(.rightArrow) { gridFocus = neighbour(items, from: s.id, by: 1); return .handled }
+                                .onKeyPress(.upArrow) { gridFocus = neighbour(items, from: s.id, by: -gridColumns); return .handled }
+                                .onKeyPress(.downArrow) { gridFocus = neighbour(items, from: s.id, by: gridColumns); return .handled }
                         }
                     }.padding(.bottom, 4)
                 }
@@ -777,6 +920,15 @@ struct WorkshopTab: View {
 
     /// The styles shown in the gallery: the user's own first, then the built-ins.
     private var galleryItems: [Style] { model.custom.reversed() + Style.builtins }
+
+    /// The character next to the one the keyboard is on, or the same one if
+    /// the edge has been reached.
+    private func neighbour(_ items: [Style], from id: String, by step: Int) -> String {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return id }
+        let j = i + step
+        guard j >= 0, j < items.count else { return id }
+        return items[j].id
+    }
 
     /// The gallery items after the search box and the group filter.
     private var filteredItems: [Style] {
@@ -1122,7 +1274,7 @@ struct MechanismTab: View {
                             } label: {
                                 Text(a.label)
                                     .font(.system(size: 12, weight: state.mechAct == a ? .semibold : .regular))
-                                    .foregroundStyle(state.mechAct == a ? Color.white : TG.link)
+                                    .foregroundStyle(state.mechAct == a ? TG.onAccent : TG.link)
                                     .lineLimit(1)
                                     .frame(maxWidth: .infinity).frame(height: 28)
                                     .background(RoundedRectangle(cornerRadius: TG.radius).fill(state.mechAct == a ? TG.accent : TG.bgOver))
@@ -1145,7 +1297,7 @@ struct MechanismTab: View {
                             } label: {
                                 Text(item.0)
                                     .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(selected ? Color.white : TG.link)
+                                    .foregroundStyle(selected ? TG.onAccent : TG.link)
                                     .frame(width: 44, height: 34)
                                     .background(RoundedRectangle(cornerRadius: TG.radius).fill(selected ? TG.accent : TG.bgOver))
                             }.buttonStyle(.plain)

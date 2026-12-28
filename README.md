@@ -89,6 +89,8 @@ CatCursor/
     ├── HoofCheck.swift       # 蹄型检查 (--hooves)
     ├── FeatureCheck.swift    # 声明的特征是否真的被绘制 (--features)
     ├── AirCheck.swift        # 腾空相检查 (--air)
+    ├── UICheck.swift         # 界面设计令牌检查 (--uicheck)
+    ├── Palette.swift         # 调色板与 HSV 换色
     ├── RenderBench.swift     # 渲染耗时基准 (--bench)
     ├── BodyWave.swift        # 蛇与鱼沿脊柱行进的波动
     ├── Safety.swift          # 单帧出错跳过、全局异常保活
@@ -145,6 +147,9 @@ open build/CatCursor.app
 # 腾空相自检：会跳的动物必须真的离地
 ./build/CatCursor.app/Contents/MacOS/CatCursor --air
 
+# 界面自检：颜色、度量、对比度必须与 Telegram 官方一致
+./build/CatCursor.app/Contents/MacOS/CatCursor --uicheck
+
 # 渲染耗时基准：逐个角色测每帧成本
 ./build/CatCursor.app/Contents/MacOS/CatCursor --bench 60
 
@@ -176,6 +181,7 @@ CPU 与 GPU 之间只有两次数据传递，而图元缓冲区是**直接 memcp
 | `--hooves` | 数每只脚底下的蹄瓣数，确认马驴单趾、牛羊鹿驼偶蹄 |
 | `--features` | 问骨架「你到底画了什么」，与物种资料里声明的特征逐条比对 |
 | `--air` | 读一个周期里身体离地的高度与着地脚数，确认会跳的动物真的腾空 |
+| `--uicheck` | 逐键比对 20 个颜色、5 个度量与 6 组对比度，确认界面仍与 Telegram 官方设计系统一致 |
 | `--bench` | 逐个角色测每帧渲染耗时，与 16.6 ms 的帧预算对照 |
 
 两道检查都用**注入缺陷**验证过：把当初那个 bug 放回去，两道检查都会立刻报错。

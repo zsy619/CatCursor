@@ -2,6 +2,12 @@ import AppKit
 import Combine
 import ServiceManagement
 
+extension Notification.Name {
+    /// Posted when the interface's appearance changes, so that everything
+    /// drawn outside SwiftUI can be repainted.
+    static let catCursorAppearanceChanged = Notification.Name("CatCursorAppearanceChanged")
+}
+
 final class Model: ObservableObject {
     /// Tests set CATCURSOR_DIR and get their own settings, so they never touch the real ones.
     private let d = ProcessInfo.processInfo.environment["CATCURSOR_DIR"] == nil ? UserDefaults.standard : UserDefaults(suiteName: "local.catcursor.test")!
@@ -55,6 +61,41 @@ final class Model: ObservableObject {
         SystemPointerSize.apply(pointerSize)
     }
     @Published var loginError: String?
+    /// The interface's appearance.
+    ///
+    /// Telegram has a light and a dark theme, and they are the same design
+    /// with the canvas turned dark. The user can also ask to follow the
+    /// system, which is what macOS expects an application to do.
+    enum Appearance: String, CaseIterable {
+        case light, dark, system
+        var label: String {
+            switch self {
+            case .light: return "浅色 · Light"
+            case .dark: return "深色 · Dark"
+            case .system: return "跟随系统 · System"
+            }
+        }
+    }
+    @Published var appearance: Appearance { didSet {
+        d.set(appearance.rawValue, forKey: "appearance")
+        applyAppearance()
+    } }
+    /// An appearance forced from outside, used by the snapshot and check
+    /// tools. It wins over the saved setting but is never saved itself.
+    var forcedAppearance: Appearance?
+    /// Whether the dark palette is in use right now.
+    var isDarkAppearance: Bool {
+        switch forcedAppearance ?? appearance {
+        case .light: return false
+        case .dark: return true
+        case .system: return NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        }
+    }
+    /// Puts the whole palette over at once.
+    func applyAppearance() {
+        TG.apply(dark: isDarkAppearance)
+        NotificationCenter.default.post(name: .catCursorAppearanceChanged, object: nil)
+    }
     var onToggle: ((Bool) -> Void)?, onStyle: (() -> Void)?
     private var saving: DispatchWorkItem?
 
@@ -63,7 +104,7 @@ final class Model: ObservableObject {
             "selected": "midnight", "enabled": true, "size": 72, "opacity": 1,
             "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true,
             "sounds": true, "soundVolume": 0.5, "showBones": false, "windowPerching": true,
-            "followSystemPointer": false
+            "followSystemPointer": false, "appearance": "light"
         ])
         selected = d.string(forKey: "selected") ?? "midnight"; enabled = d.bool(forKey: "enabled")
         size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity")
@@ -75,6 +116,12 @@ final class Model: ObservableObject {
         // value is whatever the system is already using.
         followSystemPointer = d.bool(forKey: "followSystemPointer")
         pointerSize = SystemPointerSize.liveScale
+        appearance = Appearance(rawValue: d.string(forKey: "appearance") ?? "") ?? .light
+        // An environment override, so a snapshot or a check can look at the
+        // dark interface without changing what the user has chosen. It is
+        // not written back, so it cannot become the saved setting.
+        if let forced = ProcessInfo.processInfo.environment["CATCURSOR_APPEARANCE"],
+           let a = Appearance(rawValue: forced) { forcedAppearance = a }
         ready = true
         if let x = try? Data(contentsOf: file) {
             if let l = try? JSONDecoder().decode([Style].self, from: x) { custom = l }

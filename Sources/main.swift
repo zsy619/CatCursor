@@ -17,6 +17,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         model.onToggle = { [weak self] on in on ? self?.overlay.start() : self?.overlay.stop() }
         model.onStyle = { [weak self] in self?.refreshIcons() }
         refreshIcons(); registerHotKey(); buildMainMenu()
+        // The palette is put in place before anything is drawn, so the
+        // first frame is already in the right colours.
+        model.applyAppearance()
         // Anything that is not caught anywhere else is caught here, so the
         // pet and its control centre survive a fault.
         Safety.installGlobalHandler()
@@ -176,6 +179,7 @@ if args.contains("--stance") { exit(StanceCheck.check() ? 0 : 1) }
 if args.contains("--hooves") { exit(HoofCheck.check() ? 0 : 1) }
 if args.contains("--features") { exit(FeatureCheck.check() ? 0 : 1) }
 if args.contains("--air") { exit(AirCheck.check() ? 0 : 1) }
+if args.contains("--uicheck") { exit(UICheck.run() ? 0 : 1) }
 if let i = args.firstIndex(of: "--bench"), args.count > i + 1 {
     exit(RenderBench.run(Int(args[i + 1]) ?? 40) ? 0 : 1)
 }

@@ -6,6 +6,31 @@ import AppKit
 // Run with: ./build/CatCursor.app/Contents/MacOS/CatCursor --pointersize
 
 enum PointerSizeCheck {
+    /// Waits for the window server to draw the cursor at the wanted size.
+    ///
+    /// The preference is written at once, but the cursor is drawn by the
+    /// window server on its own schedule, and the machine may be busy
+    /// running the other checks at the same time. The old wait was a
+    /// fixed number of short naps, which was not enough when the machine
+    /// was loaded, so the check failed at random. This waits for a real
+    /// deadline instead.
+    @discardableResult
+    static func wait(for value: Float, timeout: TimeInterval = 6) -> Float {
+        let deadline = Date().addingTimeInterval(timeout)
+        var scale = SystemPointerSize.liveScale
+        while abs(scale - value) >= 0.02, Date() < deadline {
+            usleep(30_000)
+            scale = SystemPointerSize.liveScale
+        }
+        // One last read after the loop, because the cursor may have caught
+        // up on the very last nap.
+        if abs(scale - value) >= 0.02 {
+            usleep(60_000)
+            scale = SystemPointerSize.liveScale
+        }
+        return scale
+    }
+
     static func run() {
         let original = SystemPointerSize.current
         let originalScale = SystemPointerSize.liveScale
@@ -22,11 +47,7 @@ enum PointerSizeCheck {
             // live scale is read again after it has had a moment to catch
             // up. Without the wait the check fails at random, which teaches
             // the reader to ignore it.
-            var scale = SystemPointerSize.liveScale
-            for _ in 0..<20 where abs(scale - value) >= 0.02 {
-                usleep(25_000)
-                scale = SystemPointerSize.liveScale
-            }
+            let scale = wait(for: value)
             let stored = abs(back - value) < 0.001
             let drawn = abs(scale - value) < 0.02
             print("apply \(value) -> stored \(back) scale \(scale) \(stored && drawn ? "OK" : "MISMATCH")")
@@ -60,11 +81,7 @@ enum PointerSizeCheck {
         // scale is read again after it has had a moment to catch up.
         // Without the wait the check fails at random, which teaches the
         // reader to ignore it.
-        var restoredScale = SystemPointerSize.liveScale
-        for _ in 0..<20 where abs(restoredScale - originalScale) >= 0.02 {
-            usleep(25_000)
-            restoredScale = SystemPointerSize.liveScale
-        }
+        let restoredScale = wait(for: originalScale)
         let ok = abs(restored - original) < 0.001 && abs(restoredScale - originalScale) < 0.02
         print("restore \(original) -> stored \(restored) scale \(restoredScale) \(ok ? "OK" : "MISMATCH")")
         if !ok { failures.append("restore: wanted \(original) / \(originalScale), got \(restored) / \(restoredScale)") }
