@@ -2,6 +2,49 @@
 
 基于开源项目 [brocketdesign/cat-cursor](https://github.com/brocketdesign/cat-cursor) 的 Metal + AppKit 程序化骨骼与弹簧物理引擎底座，深度融合桌面交互体验打造的 **macOS 原生 Swift 桌面光标宠物与动作工坊应用**（零第三方依赖，仅使用系统框架）。
 
+## 界面预览
+
+桌面上的午夜黑猫与行走中的大熊猫：
+
+<p>
+  <img src="docs/screenshots/pet-midnight.png" alt="桌面上的午夜黑猫" width="180">
+  <img src="docs/screenshots/pet-panda.png" alt="桌面上行走的大熊猫" width="180">
+</p>
+
+控制中心采用 Telegram Desktop 的浅色与深色外观，左侧分页栏切换游乐场、捏脸工坊、骨骼与机制、帧动画表。
+
+### 游乐场
+
+![游乐场：微缩桌面沙盒、动作快捷栏与实时桌面控制](docs/screenshots/playground.png)
+
+### 深色外观
+
+![深色外观下的游乐场](docs/screenshots/playground-dark.png)
+
+### 捏脸工坊
+
+![捏脸工坊：实时预览、外观编辑与 87 个角色画廊](docs/screenshots/workshop.png)
+
+### 光标行为
+
+![光标行为：系统指针大小、隐藏箭头与桌面宠物开关](docs/screenshots/cursor-settings.png)
+
+### 骨骼与机制
+
+![骨骼与机制：24 帧预览、动作选择与朝向方向盘](docs/screenshots/mechanism.png)
+
+### 帧动画表
+
+![帧动画表：6×4 共 24 帧，可导出透明 PNG](docs/screenshots/sprite-sheet.png)
+
+### 角色
+
+午夜黑猫的四视图，以及内置角色的前几行：
+
+![午夜黑猫四视图](docs/screenshots/midnight-views.png)
+
+![内置角色四视图节选](docs/screenshots/characters.png)
+
 ## 核心特性
 
 1. **87 个内置角色 + 无限 DIY 捏脸**
@@ -32,6 +75,7 @@
    - 实时绘制红（脊柱）、蓝（四肢关节）、黄（末梢）关节点与虚线骨链，同时支持桌面悬浮层和控制中心预览。
    - 利用 `CGWindowListCopyWindowInfo` 优雅检测屏幕可见窗口顶栏，鼠标悬停窗口顶部时宠物会跳上顶栏巡逻或趴卧（无需强制辅助功能权限，取不到时自动静默降级）。
 4. **原生控制中心（左侧分页栏）**
+   - 界面跟随 Telegram Desktop 的浅色与深色设计系统，可在侧栏底部切换浅色、深色或跟随系统。
    - **游乐场（Playground）**：可交互微缩桌面沙盒（拖拽毛线球 + 测试窗口顶栏攀爬）、12 格动作快捷触发与实时桌面控制。
    - **捏脸工坊（Make Your Own）**：完整 DIY 外观编辑器与光标行为设置；物种切换改为由 profile 驱动的通用规则（花纹与鼻子自动匹配），不再维护硬编码分支。
    - **骨骼与机制（Mechanism）**：居中 Metal 预览台、20 动作选择器、3×3 朝向方向盘、24 帧进度条、单帧步进与 0.25x/0.5x/1x 倍速播放。
@@ -57,6 +101,7 @@
 CatCursor/
 ├── build.sh                  # 一键原生编译、图标生成、音频打包与 ad-hoc 签名脚本
 ├── README.md                 # 项目说明文档
+├── docs/screenshots/         # 控制中心与桌面宠物截图
 ├── Sounds/                   # 85 个真实 WAV 互动音效
 └── Sources/
     ├── main.swift            # 菜单栏、全局快捷键 (⌃⌥⌘C) 与应用生命周期
@@ -75,7 +120,7 @@ CatCursor/
     ├── Overlay.swift         # 桌面悬浮层、WindowPerchScanner、物理毛线球与自适应帧率
     ├── Still.swift           # 图标、缩略图与 24 帧透明 PNG 精灵图渲染导出
     ├── Studio.swift          # 左侧分页栏控制中心
-    ├── Theme.swift           # Telegram 浅色主题与共用控件
+    ├── Theme.swift           # Telegram 浅色与深色主题及共用控件
     ├── Sounds.swift          # AVAudioPlayer 音效管理
     ├── SystemPointerSize.swift # 读取/写入 macOS 系统鼠标指针大小
     ├── PointerSizeCheck.swift # 指针大小往返自测 (--pointersize)
