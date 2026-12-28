@@ -95,7 +95,7 @@ struct ControlCenterView: View {
     /// to scan than one with them, and Telegram's own menus use an icon
     /// beside every entry.
     private let pages: [(String, String, String)] = [
-        ("游乐场", "Playground", "figure.cat.and.playground"),
+        ("游乐场", "Playground", "cat"),
         ("捏脸工坊", "Make Your Own", "wand.and.stars"),
         ("骨骼与机制", "Mechanism", "point.3.connected.trianglepath.dotted"),
         ("帧动画表", "Sprite Sheet", "square.grid.2x2"),
