@@ -70,6 +70,7 @@ enum LegStyle: String {
     case plantigrade  // the paw sits flat, like a bear
     case digitigrade  // the heel lifts, like a cat or a kangaroo
     case hoofed       // a single hard hoof, like a horse
+    case cloven       // a split hoof, like a cow or a deer
     case tiny         // short legs close to the body
 }
 

@@ -86,6 +86,7 @@ CatCursor/
     ├── UndulateCheck.swift   # 身体波动检查 (--undulate)
     ├── MultiLegCheck.swift   # 多足交替步态检查 (--multileg)
     ├── StanceCheck.swift     # 物种站姿检查 (--stance)
+    ├── HoofCheck.swift       # 蹄型检查 (--hooves)
     ├── RenderBench.swift     # 渲染耗时基准 (--bench)
     ├── BodyWave.swift        # 蛇与鱼沿脊柱行进的波动
     ├── Safety.swift          # 单帧出错跳过、全局异常保活
@@ -133,6 +134,9 @@ open build/CatCursor.app
 # 站姿自检：火烈鸟必须单腿站立
 ./build/CatCursor.app/Contents/MacOS/CatCursor --stance
 
+# 蹄型自检：马与驴是单趾，牛羊鹿与骆驼是偶蹄
+./build/CatCursor.app/Contents/MacOS/CatCursor --hooves
+
 # 渲染耗时基准：逐个角色测每帧成本
 ./build/CatCursor.app/Contents/MacOS/CatCursor --bench 60
 
@@ -161,6 +165,7 @@ CPU 与 GPU 之间只有两次数据传递，而图元缓冲区是**直接 memcp
 | `--undulate` | 量每个身体点的横向摆动与 S 形深度，确保蛇和鱼真的在波动 |
 | `--multileg` | 按足端轨迹的**相关性**把腿分组，确认蜘蛛分成 4+4、昆虫分成 3+3 且两组错相 |
 | `--stance` | 读同一瞬间着地的脚数，确认火烈鸟单腿、其余鸟双腿 |
+| `--hooves` | 数每只脚底下的蹄瓣数，确认马驴单趾、牛羊鹿驼偶蹄 |
 | `--bench` | 逐个角色测每帧渲染耗时，与 16.6 ms 的帧预算对照 |
 
 两道检查都用**注入缺陷**验证过：把当初那个 bug 放回去，两道检查都会立刻报错。

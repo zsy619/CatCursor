@@ -15,11 +15,11 @@ enum SpeciesData {
 
         // MARK: Farm stock
         add("cow", SpeciesProfile(aspect: .quadruped, head: .long, ears: .floppy, muzzle: .blunt,
-                                  legs: .hoofed, gait: .walk, extras: [.horns], neck: 1.2, legLen: 1.25,
+                                  legs: .cloven, gait: .walk, extras: [.horns], neck: 1.2, legLen: 1.25,
                                   bodyLen: 1.32, girth: 1.18, headSize: 1.08, tail: .classic, tailLen: 1.15,
                                   pattern: .patches, group: .farm))
         add("sheep", SpeciesProfile(aspect: .quadruped, head: .long, ears: .floppy, muzzle: .long,
-                                    legs: .hoofed, gait: .walk, extras: [.wool], neck: 0.95, legLen: 0.92,
+                                    legs: .cloven, gait: .walk, extras: [.wool], neck: 0.95, legLen: 0.92,
                                     bodyLen: 1.12, girth: 0.98, headSize: 0.95, tail: .puff, tailLen: 0.35,
                                     pattern: .points, group: .farm))
         add("horse", SpeciesProfile(aspect: .quadruped, head: .long, ears: .pointy, muzzle: .long,
@@ -27,7 +27,7 @@ enum SpeciesData {
                                     bodyLen: 1.3, girth: 1.02, headSize: 1.08, tail: .classic, tailLen: 1.55,
                                     pattern: .solid, group: .farm))
         add("goat", SpeciesProfile(aspect: .quadruped, head: .wedge, ears: .floppy, muzzle: .blunt,
-                                   legs: .hoofed, gait: .walk, extras: [.horns, .beard], neck: 1.15, legLen: 0.95,
+                                   legs: .cloven, gait: .walk, extras: [.horns, .beard], neck: 1.15, legLen: 0.95,
                                    bodyLen: 1.05, girth: 0.92, headSize: 0.94, tail: .puff, tailLen: 0.35,
                                    pattern: .solid, group: .farm))
         add("sheepdog", SpeciesProfile(aspect: .quadruped, head: .round, ears: .floppy, muzzle: .soft,
@@ -43,11 +43,11 @@ enum SpeciesData {
                                     girth: 1.05, headSize: 0.95, tail: .puff, tailLen: 0.4,
                                     pattern: .solid, group: .farm))
         add("camel", SpeciesProfile(aspect: .quadruped, head: .long, ears: .round, muzzle: .long,
-                                    legs: .hoofed, gait: .walk, extras: [.hump], neck: 2.05, legLen: 1.55,
+                                    legs: .cloven, gait: .walk, extras: [.hump], neck: 2.05, legLen: 1.55,
                                     bodyLen: 1.2, girth: 1.0, headSize: 1.0, tail: .classic, tailLen: 0.7,
                                     pattern: .solid, group: .farm))
         add("deer", SpeciesProfile(aspect: .quadruped, head: .wedge, ears: .pointy, muzzle: .blunt,
-                                   legs: .hoofed, gait: .walk, extras: [.antlers], neck: 1.25, legLen: 1.3,
+                                   legs: .cloven, gait: .walk, extras: [.antlers], neck: 1.25, legLen: 1.3,
                                    bodyLen: 1.1, girth: 0.9, headSize: 0.95, tail: .puff, tailLen: 0.35,
                                    pattern: .spots, group: .wild))
         add("elephant", SpeciesProfile(aspect: .quadruped, head: .blunt, ears: .bigEars, muzzle: .long,

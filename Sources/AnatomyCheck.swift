@@ -258,8 +258,7 @@ enum AnatomyCheck {
         "spider": 8, "scorpion": 8, "lobster": 8, "butterfly": 6, "ant": 6,
     ]
 
-    /// The species whose neck has to be visible.
-    ///
+    /// The species whose neck has to be visible.    ///
     /// A neck is what tells a horse from a cow and a swan from a duck, so a
     /// species that has one has to show it. The number is how much of the
     /// animal's height the neck takes, taken from the profile.

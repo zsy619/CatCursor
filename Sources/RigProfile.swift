@@ -288,6 +288,19 @@ func buildProfileBody(pose: Pose, s: Style, prof: SpeciesProfile,
             P(root, r, knee, r2, front ? .foreleg : .hindleg, k: 3, t1: 0.5)
             P(knee, r2, paw, r2 * 0.8, front ? .forelow : .hindlow, k: 2, t0: 0.5)
             P(paw, r2 * 1.2, foot, r2 * 1.1, .hoof, k: 1.2)
+        } else if prof.legs == .cloven {
+            // A cloven hoof is split into two toes, which is what tells a
+            // cow and a deer from a horse. The leg is straight, like a
+            // horse's, and the two toes are drawn side by side at the
+            // bottom of it, with a small gap between them.
+            P(root, r, knee, r2, front ? .foreleg : .hindleg, k: 3, t1: 0.5)
+            P(knee, r2, paw, r2 * 0.8, front ? .forelow : .hindlow, k: 2, t0: 0.5)
+            // The two halves of the hoof. They are narrower and set apart,
+            // so the pair reads as a split hoof rather than one wide one.
+            for s in [Float(1), -1] {
+                P(paw + V3(0, s * r2 * 0.62, 0), r2 * 0.78,
+                  foot + V3(0, s * r2 * 0.80, 0), r2 * 0.70, .hoof, k: 0.9, side: s)
+            }
         } else if prof.legs == .digitigrade {
             // A digitigrade animal walks on its toes. The heel is lifted and
             // set behind the ankle, so the leg is a zigzag rather than a
