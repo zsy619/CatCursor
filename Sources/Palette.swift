@@ -87,6 +87,10 @@ enum Palette {
         var onAccent = "FFFFFF"
         /// The stage the character is drawn on.
         var stageBg = "F4F7F9"
+        /// The title bar of the mock window in the sandbox.
+        var chromeBg = "EAEAE6"
+        /// The title text of the mock window in the sandbox.
+        var chromeText = "595959"
         /// The top of the stage's wash.
         var stageTop = "F7FBFD"
         /// The bottom of the stage's wash.
@@ -131,6 +135,8 @@ enum Palette {
         lightRipple: "354452",
         onAccent: "FFFFFF",
         stageBg: "272727",
+        chromeBg: "3A3A3A",
+        chromeText: "B4B4B4",
         stageTop: "2C2C2C",
         stageBottom: "1C1C1C",
         shadow: "00000038"
@@ -212,6 +218,33 @@ enum Palette {
         t.lightHover = c(token.lightHover)
         t.lightRipple = c(token.lightRipple)
         return t
+    }
+
+    /// The colours that carry meaning rather than belonging to the theme.
+    ///
+    /// The bones are drawn in three colours so that the spine, the limbs and
+    /// the tips can be told apart at a glance, and the yarn ball is gold
+    /// because that is what a ball of wool is. None of these follow the
+    /// theme, so they are kept out of the palette's theme tokens but are
+    /// named here rather than typed into the drawing code.
+    enum Semantic {
+        /// The spine of a skeleton.
+        static let spine = "F2545B"
+        /// The limbs of a skeleton.
+        static let limb = "3B9EFF"
+        /// The tips, ears and tail tip of a skeleton.
+        static let tip = "F5C542"
+        /// The ball of wool.
+        static let yarn = "E5B437"
+        /// The shading on the ball of wool.
+        static let yarnShade = "B98A1E"
+        /// The red, yellow and green of the mock window's buttons.
+        static let closeLight = "FF5F57"
+        static let minLight = "FEBC2E"
+        static let zoomLight = "28C840"
+        /// Every one of them, so the check can tell them apart from a colour
+        /// that was typed in by mistake.
+        static let all: Set<String> = [spine, limb, tip, yarn, yarnShade, closeLight, minLight, zoomLight]
     }
 
     /// The hex of a colour, in the form the palette stores it.

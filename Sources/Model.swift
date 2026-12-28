@@ -94,6 +94,12 @@ final class Model: ObservableObject {
     /// Puts the whole palette over at once.
     func applyAppearance() {
         TG.apply(dark: isDarkAppearance)
+        // The AppKit controls — the colour pickers, the switches, the
+        // segmented picker — are not drawn by SwiftUI, so they follow the
+        // application's appearance rather than the hosting view's. Without
+        // this, a dark interface ends up with a row of white colour wells
+        // sitting in the middle of it.
+        NSApp.appearance = isDarkAppearance ? NSAppearance(named: .darkAqua) : NSAppearance(named: .aqua)
         NotificationCenter.default.post(name: .catCursorAppearanceChanged, object: nil)
     }
     var onToggle: ((Bool) -> Void)?, onStyle: (() -> Void)?

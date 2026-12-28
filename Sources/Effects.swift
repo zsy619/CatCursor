@@ -118,9 +118,9 @@ enum Effects {
 
         // Show Bones: dashed bone chains + Red (spine), Blue (limbs), Yellow (tips/ears/tail tip).
         if bones {
-            let spineRed = NSColor(hex: "F2545B")
-            let limbBlue = NSColor(hex: "3B9EFF")
-            let tipYellow = NSColor(hex: "F5C542")
+            let spineRed = NSColor(hex: Palette.Semantic.spine)
+            let limbBlue = NSColor(hex: Palette.Semantic.limb)
+            let tipYellow = NSColor(hex: Palette.Semantic.tip)
 
             for (i, b) in f.bones.enumerated() {
                 let pts = b.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }

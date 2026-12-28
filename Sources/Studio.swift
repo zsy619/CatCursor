@@ -58,17 +58,25 @@ final class ControlCenterController: NSViewController {
     /// The window's background follows the palette, so a dark interface does
     /// not sit on a white frame.
     private var appearanceObserver: NSObjectProtocol?
+    /// The hosting view is rebuilt when the appearance changes, because the
+    /// AppKit controls inside it do not follow a colour scheme that is
+    /// applied to the view alone.
+    private var hosting: NSHostingView<AnyView>?
     override func loadView() {
-        let root = NSHostingView(rootView: ControlCenterView(model: model, overlay: overlay, state: state)
+        hosting = NSHostingView(rootView: AnyView(ControlCenterView(model: model, overlay: overlay, state: state)
             .preferredColorScheme(model.isDarkAppearance ? .dark : .light)
-            .tint(TG.accent))
-        root.frame = NSRect(x: 0, y: 0, width: 1100, height: 760)
-        self.view = root
+            .tint(TG.accent)))
+        hosting!.frame = NSRect(x: 0, y: 0, width: 1100, height: 760)
+        self.view = hosting!
         appearanceObserver = NotificationCenter.default.addObserver(
             forName: .catCursorAppearanceChanged, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.view.window?.backgroundColor = TG.nsBg
-            self?.view.needsDisplay = true
+            guard let self else { return }
+            self.view.window?.backgroundColor = TG.nsBg
+            self.view.needsDisplay = true
+            // The colour scheme has to be pushed onto the whole hierarchy,
+            // or the AppKit controls keep the old one.
+            self.view.appearance = NSAppearance(named: TG.isDark ? .darkAqua : .aqua)
         }
     }
 }
@@ -446,14 +454,14 @@ struct PlaygroundSandboxView: NSViewRepresentable {
 
             // Titlebar strip
             let bar = CGRect(x: wr.minX, y: wr.maxY - 24, width: wr.width, height: 24)
-            c.setFillColor(NSColor(hex: "EAEAE6").cgColor)
+            c.setFillColor(NSColor(hex: TG.token.chromeBg).cgColor)
             c.fill(bar)
-            let dots: [(CGFloat, String)] = [(12, "FF5F57"), (26, "FEBC2E"), (40, "28C840")]
+            let dots: [(CGFloat, String)] = [(12, Palette.Semantic.closeLight), (26, Palette.Semantic.minLight), (40, Palette.Semantic.zoomLight)]
             for (ox, hex) in dots {
                 c.setFillColor(NSColor(hex: hex).cgColor)
                 c.fillEllipse(in: CGRect(x: wr.minX + ox - 4, y: wr.maxY - 16, width: 8, height: 8))
             }
-            let titleAttr: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10.5, weight: .medium), .foregroundColor: NSColor(white: 0.35, alpha: 1)]
+            let titleAttr: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10.5, weight: .medium), .foregroundColor: NSColor(hex: TG.token.chromeText)]
             NSString(string: "测试窗口顶栏（悬停可攀爬）").draw(at: CGPoint(x: wr.minX + 54, y: wr.maxY - 19), withAttributes: titleAttr)
 
             // Draw sandbox yarn ball
@@ -466,8 +474,8 @@ struct PlaygroundSandboxView: NSViewRepresentable {
             c.setFillColor(NSColor.white.cgColor)
             c.fillEllipse(in: yr.insetBy(dx: -1.8, dy: -1.8))
             c.addEllipse(in: yr); c.clip()
-            c.setFillColor(NSColor(hex: "E5B437").cgColor); c.fill(yr)
-            c.setStrokeColor(NSColor(hex: "B98A1E").cgColor); c.setLineWidth(1.2)
+            c.setFillColor(NSColor(hex: Palette.Semantic.yarn).cgColor); c.fill(yr)
+            c.setStrokeColor(NSColor(hex: Palette.Semantic.yarnShade).cgColor); c.setLineWidth(1.2)
             for g in [CGFloat(0.5), -1.0, 2.2] {
                 c.saveGState(); c.rotate(by: g)
                 for i in 0..<4 {
@@ -753,7 +761,7 @@ struct WorkshopTab: View {
                 VStack(spacing: 10) {
                     ZStack(alignment: .bottomTrailing) {
                         ZStack {
-                            Ellipse().fill(Color.black.opacity(0.055)).frame(width: 300, height: 120).offset(y: 72)
+                            Ellipse().fill(TG.shadow).frame(width: 300, height: 120).offset(y: 72)
                             StageView(stage: stage, model: model).frame(width: 420, height: 380).offset(y: -18)
                         }.frame(maxWidth: .infinity).frame(height: stageH).clipped()
                         HStack(spacing: 6) {
@@ -1209,7 +1217,7 @@ struct MechanismTab: View {
                     RoundedRectangle(cornerRadius: TG.radius).fill(TG.stage)
                         .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(TG.separator, lineWidth: 1))
                     ZStack {
-                        Ellipse().fill(Color.black.opacity(0.06)).frame(width: 280, height: 112).offset(y: 78)
+                        Ellipse().fill(TG.shadow).frame(width: 280, height: 112).offset(y: 78)
                         MechanismStageView(model: model, state: state).frame(width: 440, height: 400).offset(y: -12)
                     }.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
 
@@ -1218,9 +1226,9 @@ struct MechanismTab: View {
                         Text("第 \(state.mechFrame + 1) / 24 帧").font(.system(size: 12, design: .monospaced)).foregroundStyle(TG.secondary)
                         Spacer()
                         HStack(spacing: 8) {
-                            Label("脊柱", systemImage: "circle.fill").foregroundStyle(Color(nsColor: NSColor(hex: "F2545B")))
-                            Label("四肢", systemImage: "circle.fill").foregroundStyle(Color(nsColor: NSColor(hex: "3B9EFF")))
-                            Label("末梢", systemImage: "circle.fill").foregroundStyle(Color(nsColor: NSColor(hex: "F5C542")))
+                            Label("脊柱", systemImage: "circle.fill").foregroundStyle(Color(nsColor: NSColor(hex: Palette.Semantic.spine)))
+                            Label("四肢", systemImage: "circle.fill").foregroundStyle(Color(nsColor: NSColor(hex: Palette.Semantic.limb)))
+                            Label("末梢", systemImage: "circle.fill").foregroundStyle(Color(nsColor: NSColor(hex: Palette.Semantic.tip)))
                         }.font(.system(size: 11))
                     }.padding(12)
                 }.frame(height: 390)
@@ -1386,7 +1394,7 @@ struct SpriteSheetTab: View {
                                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                         .padding(.horizontal, 5).padding(.vertical, 2)
                                         .foregroundStyle(TG.link)
-                                        .background(RoundedRectangle(cornerRadius: 6).fill(TG.lightHover))
+                                        .background(RoundedRectangle(cornerRadius: TG.radiusSmall).fill(TG.lightHover))
                                         .padding(5)
                                 }.frame(height: 118)
                             }

@@ -419,7 +419,7 @@ final class YarnView: NSView {
     override func mouseDown(with e: NSEvent) { owner?.grab() }
     override func rightMouseDown(with e: NSEvent) { owner?.remove() }
     override func draw(_ d: NSRect) {
-        let c = NSGraphicsContext.current!.cgContext, r: CGFloat = 16, gold = NSColor(hex: "E5B437").cgColor, dark = NSColor(hex: "B98A1E").cgColor
+        let c = NSGraphicsContext.current!.cgContext, r: CGFloat = 16, gold = NSColor(hex: Palette.Semantic.yarn).cgColor, dark = NSColor(hex: Palette.Semantic.yarnShade).cgColor
         c.setFillColor(NSColor(white: 0, alpha: 0.14).cgColor); c.fillEllipse(in: CGRect(x: 20, y: 11, width: 34, height: 11))
         let tail = CGMutablePath(); tail.move(to: CGPoint(x: 38, y: 18)); tail.addCurve(to: CGPoint(x: 61, y: 15), control1: CGPoint(x: 48, y: 8), control2: CGPoint(x: 52, y: 22))
         c.setLineCap(.round)

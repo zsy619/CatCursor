@@ -37,6 +37,7 @@ run hooves      $B --hooves
 run features    $B --features
 run air         $B --air
 run uicheck    $B --uicheck
+run uicolors   $B --uicolors
 run measure     $B --measure summary
 run bench       $B --bench 40
 run pointersize $B --pointersize

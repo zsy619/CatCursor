@@ -92,15 +92,27 @@
 PASS palette: 20 colours match Telegram
 PASS metric: 5 measurements match Telegram
 PASS contrast: 6 pairs are readable
+PASS state: 4 control states are distinct
 PASS appearance: the palette swaps over as a whole
 ```
 
 - **palette**：20 个颜色与 `colors.palette` 逐键比对，不一致就 FAIL。
 - **metric**：圆角 6、小圆角 3、字号 13、盒子字号 14、行间距 6。
 - **contrast**：正文/次要文字/强调色上的文字共 6 组，低于 WCAG 阈值就 FAIL。
-- **appearance**：深浅两套必须同时改变画布**和**文字，否则 FAIL——这正是「深色只是换皮」这条规则的可测形式。
+- **state**：每个按钮必须同时有静止/悬停/按下三态，且三态颜色互不相同。
+- **appearance**：深浅两套必须同时改变画布**和**文字**和**次要文字**，否则 FAIL——这正是「深色只是换皮」这条规则的可测形式。
 
-该检查已并入 `./regress.sh`，与 13 项既有检查并列，全绿才算通过。
+还有一个 `--uicolors`，它查的是另一类问题：
+
+```
+PASS colour literals: the interface takes every colour from the palette
+```
+
+界面里有些地方是手画的：沙盒舞台、模拟窗口顶栏、缩略图边框。这些地方如果直接写死一个颜色，深色模式下一块白色标题栏就会留在深色界面中间——这正是实际发生过的缺陷。
+
+`--uicolors` 读源码，把所有硬编码的颜色字面量找出来，只允许「有语义的颜色」（骨骼的三色、毛线球的棕黄、模拟窗口的交通灯）出现，其余一律 FAIL。
+
+这两项检查已并入 `./regress.sh`，与 13 项既有检查并列，全绿才算通过。
 
 ## 六、快照工具
 

@@ -90,6 +90,7 @@ CatCursor/
     ├── FeatureCheck.swift    # 声明的特征是否真的被绘制 (--features)
     ├── AirCheck.swift        # 腾空相检查 (--air)
     ├── UICheck.swift         # 界面设计令牌检查 (--uicheck)
+    ├── UIColorCheck.swift   # 硬编码颜色检查 (--uicolors)
     ├── Palette.swift         # 调色板与 HSV 换色
     ├── RenderBench.swift     # 渲染耗时基准 (--bench)
     ├── BodyWave.swift        # 蛇与鱼沿脊柱行进的波动
@@ -150,6 +151,9 @@ open build/CatCursor.app
 # 界面自检：颜色、度量、对比度必须与 Telegram 官方一致
 ./build/CatCursor.app/Contents/MacOS/CatCursor --uicheck
 
+# 界面颜色自检：界面里不得出现硬编码的颜色，必须全部取自调色板
+./build/CatCursor.app/Contents/MacOS/CatCursor --uicolors
+
 # 渲染耗时基准：逐个角色测每帧成本
 ./build/CatCursor.app/Contents/MacOS/CatCursor --bench 60
 
@@ -182,6 +186,7 @@ CPU 与 GPU 之间只有两次数据传递，而图元缓冲区是**直接 memcp
 | `--features` | 问骨架「你到底画了什么」，与物种资料里声明的特征逐条比对 |
 | `--air` | 读一个周期里身体离地的高度与着地脚数，确认会跳的动物真的腾空 |
 | `--uicheck` | 逐键比对 20 个颜色、5 个度量与 6 组对比度，确认界面仍与 Telegram 官方设计系统一致 |
+| `--uicolors` | 扫源码里的硬编码颜色，确认界面里的每个颜色都取自调色板（深色模式不会漏出白块） |
 | `--bench` | 逐个角色测每帧渲染耗时，与 16.6 ms 的帧预算对照 |
 
 两道检查都用**注入缺陷**验证过：把当初那个 bug 放回去，两道检查都会立刻报错。
