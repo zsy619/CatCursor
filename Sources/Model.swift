@@ -12,8 +12,8 @@ final class Model: ObservableObject {
     /// Tests set CATCURSOR_DIR and get their own settings, so they never touch the real ones.
     private let d = ProcessInfo.processInfo.environment["CATCURSOR_DIR"] == nil ? UserDefaults.standard : UserDefaults(suiteName: "local.catcursor.test")!
     private let file = Store.folder.appendingPathComponent("styles.json")
-    @Published var custom: [Style] = [] { didSet { scheduleSave() } }
-    @Published var selected: String { didSet { d.set(selected, forKey: "selected"); changed() } }
+    @Published var custom: [Style] = [] { didSet { scheduleSave(); refreshCurrent() } }
+    @Published var selected: String { didSet { d.set(selected, forKey: "selected"); refreshCurrent(); changed() } }
     @Published var enabled: Bool { didSet { d.set(enabled, forKey: "enabled"); onToggle?(enabled) } }
     @Published var size: Double { didSet { d.set(size, forKey: "size") } }
     @Published var opacity: Double { didSet { d.set(opacity, forKey: "opacity") } }
@@ -52,6 +52,12 @@ final class Model: ObservableObject {
         // the size currently shown is written back to the system.
         if ready, !followSystemPointer { SystemPointerSize.apply(pointerSize) }
     } }
+    /// The pointer size the system is using, read fresh from the system.
+    ///
+    /// This is the value the interface shows while the pet is following the
+    /// system. It is a separate value from `pointerSize`, so that reading
+    /// the system's size can never write anything back to the system.
+    @Published var systemPointerSize: Float = SystemPointerSize.standard
 
     /// Rebuilds the system pointer after a slider drag, using the size the
     /// slider settled on.
@@ -89,11 +95,22 @@ final class Model: ObservableObject {
     } }
     /// Whether the application sets the tracking speed itself.
     ///
-    /// When this is off, the speed is only shown, not changed.
+    /// When this is off, the speed is only shown, not changed. The speed the
+    /// system had before this application took it over is kept, so turning
+    /// the switch back off puts the user's own speed back instead of leaving
+    /// the pointer at whatever this application last wrote.
     @Published var customizePointerSpeed: Bool { didSet {
         d.set(customizePointerSpeed, forKey: "customizePointerSpeed")
-        guard ready else { return }
-        if customizePointerSpeed { SystemPointerSpeed.apply(pointerSpeed) }
+        guard ready, customizePointerSpeed != oldValue else { return }
+        if customizePointerSpeed {
+            if d.object(forKey: "pointerSpeedOriginal") == nil {
+                d.set(SystemPointerSpeed.current, forKey: "pointerSpeedOriginal")
+            }
+            SystemPointerSpeed.apply(pointerSpeed)
+        } else if let original = d.object(forKey: "pointerSpeedOriginal") as? Double {
+            SystemPointerSpeed.restore(original)
+            d.removeObject(forKey: "pointerSpeedOriginal")
+        }
     } }
 
     /// Puts the pointer's colours over.
@@ -105,6 +122,9 @@ final class Model: ObservableObject {
             SystemPointerColor.restoreSystemColors()
             return
         }
+        // The colours the pointer had before are remembered first, so that
+        // turning this off puts the user's own choice back.
+        SystemPointerColor.rememberCurrentColors()
         let fill = SystemPointerColor.Color(hex: pointerFill) ?? .black
         let outline = SystemPointerColor.Color(hex: pointerOutline) ?? .white
         SystemPointerColor.apply(fill: fill, outline: outline)
@@ -149,21 +169,38 @@ final class Model: ObservableObject {
         // application's appearance rather than the hosting view's. Without
         // this, a dark interface ends up with a row of white colour wells
         // sitting in the middle of it.
-        NSApp.appearance = isDarkAppearance ? NSAppearance(named: .darkAqua) : NSAppearance(named: .aqua)
+        //
+        // When the user asks the application to follow the system, the
+        // application's appearance is deliberately left alone. Setting it
+        // here would pin the application to whichever look it was in when
+        // the setting was chosen, and it would then never follow the system
+        // again.
+        if appearance != .system {
+            NSApp.appearance = isDarkAppearance ? NSAppearance(named: .darkAqua) : NSAppearance(named: .aqua)
+        } else {
+            NSApp.appearance = nil
+        }
         NotificationCenter.default.post(name: .catCursorAppearanceChanged, object: nil)
     }
     var onToggle: ((Bool) -> Void)?, onStyle: (() -> Void)?
     private var saving: DispatchWorkItem?
 
     init() {
+        // The schema version of the saved settings. This is where a one-time
+        // upgrade would look when a default changes meaning between releases;
+        // a saved value left over from an older version would otherwise keep
+        // the old behaviour.
+        let savedVersion = d.integer(forKey: "settingsVersion")
         d.register(defaults: [
             "selected": "midnight", "enabled": true, "size": 72, "opacity": 1,
             "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true,
             "sounds": true, "soundVolume": 0.5, "showBones": false, "windowPerching": true,
             "followSystemPointer": false, "appearance": "light",
             "customizePointer": false, "pointerFill": "000000", "pointerOutline": "FFFFFF",
-            "customizePointerSpeed": false, "pointerSpeed": 10
+            "customizePointerSpeed": false, "pointerSpeed": 10,
+            "settingsVersion": 1
         ])
+        if savedVersion < 1 { d.set(1, forKey: "settingsVersion") }
         selected = d.string(forKey: "selected") ?? "midnight"; enabled = d.bool(forKey: "enabled")
         size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity")
         hidePointer = d.bool(forKey: "hidePointer"); showDot = d.bool(forKey: "showDot")
@@ -193,11 +230,33 @@ final class Model: ObservableObject {
         ready = true
         if let x = try? Data(contentsOf: file) {
             if let l = try? JSONDecoder().decode([Style].self, from: x) { custom = l }
-            else { try? FileManager.default.copyItem(at: file, to: Store.folder.appendingPathComponent("styles-unreadable-\(Int(Date().timeIntervalSince1970)).json")) }
+            else {
+                // The file could not be read. It is kept exactly as it is, and
+                // the copy is made beside it rather than instead of it.
+                stylesUnreadable = true
+                try? FileManager.default.copyItem(at: file, to: Store.folder.appendingPathComponent("styles-unreadable-\(Int(Date().timeIntervalSince1970)).json"))
+            }
         }
+        // The character that is selected has to be worked out once, when the
+        // model is built. The changes made above do not fire the observers,
+        // so this is done explicitly.
+        refreshCurrent()
     }
     var all: [Style] { Style.builtins + custom }
-    var current: Style { custom.first { $0.id == selected } ?? Style.builtins.first { $0.id == selected } ?? Style.builtins[0] }
+    /// The character that is selected right now.
+    ///
+    /// The desktop pet asks for this once per frame, so it cannot be a
+    /// computed property that walks the whole list of characters every time.
+    /// It is kept in step with `selected` and `custom` instead, and the
+    /// lookup itself is a dictionary read.
+    @Published private(set) var current: Style = Style.builtins[0]
+    /// Brings `current` back in step with the selection and the custom list.
+    ///
+    /// Called whenever either of them changes.
+    private func refreshCurrent() {
+        let s = custom.first { $0.id == selected } ?? Style.builtinByID[selected] ?? Style.builtins[0]
+        if s != current { current = s }
+    }
 
     /// Changing a built-in style makes a copy first, so the originals always stay.
     func edit(_ change: (inout Style) -> Void) {
@@ -208,7 +267,20 @@ final class Model: ObservableObject {
     }
     func add(_ s: Style) { custom.append(s); selected = s.id }
     func duplicate() { var s = current; s.id = UUID().uuidString; s.name = "我的 \(s.shortName.replacingOccurrences(of: "我的 ", with: ""))"; add(s) }
-    func remove(_ s: Style) { custom.removeAll { $0.id == s.id }; if selected == s.id { selected = "midnight" } }
+    func remove(_ s: Style) {
+        // A picture the user picked is copied into the store when it is
+        // chosen. When the last character that used it is deleted, the copy
+        // goes with it, so the folder does not fill up with pictures nothing
+        // points at any more. A duplicate shares the same file, so the file
+        // is only removed when nothing else still points at it.
+        let stillUsed = custom.contains { $0.id != s.id && $0.imageFile == s.imageFile }
+            || Style.builtins.contains { $0.imageFile == s.imageFile }
+        if let f = s.imageFile, !stillUsed {
+            try? FileManager.default.removeItem(at: Store.folder.appendingPathComponent(f))
+        }
+        custom.removeAll { $0.id == s.id }
+        if selected == s.id { selected = "midnight" }
+    }
 
     func choosePicture() {
         let p = NSOpenPanel(); p.allowedContentTypes = [.png, .jpeg, .gif, .webP, .heic, .tiff]
@@ -219,6 +291,18 @@ final class Model: ObservableObject {
         catch { NSAlert(error: error).runModal() }
     }
 
+    /// Puts every user-facing setting back to its default value.
+    ///
+    /// The pointer colours and speed are switched back to "follow the
+    /// system" first, which also puts the system's own values back.
+    func resetToDefaults() {
+        if customizePointer { customizePointer = false }
+        if customizePointerSpeed { customizePointerSpeed = false }
+        selected = "midnight"; enabled = true; size = 72; opacity = 1
+        hidePointer = true; showDot = true; hideTyping = true; naps = true
+        sounds = true; soundVolume = 0.5; showBones = false; windowPerching = true
+        appearance = .light
+    }
     var atLogin: Bool {
         get { SMAppService.mainApp.status == .enabled }
         set {
@@ -228,9 +312,30 @@ final class Model: ObservableObject {
     }
     func sound(_ a: Act) { if sounds && soundVolume > 0.001 { Sounds.shared.play(a, current.animal, volume: soundVolume) } }
     private func changed() { onStyle?() }
+    /// Set when the saved characters could not be read.
+    ///
+    /// While this is set, the file is never written over, so a file that this
+    /// version cannot understand is kept instead of being replaced by an
+    /// empty list.
+    private var stylesUnreadable = false
     private func scheduleSave() {
         saving?.cancel(); let w = DispatchWorkItem { [weak self] in self?.save() }; saving = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
     }
-    func save() { if let x = try? JSONEncoder().encode(custom) { try? x.write(to: file, options: .atomic) } }
+    /// Writes the custom characters to disk.
+    ///
+    /// A copy of the previous file is kept first, so a write that goes wrong
+    /// cannot take the characters with it. If the file could not be read when
+    /// the application started, nothing is written at all: an unreadable
+    /// file is kept exactly as it is rather than being replaced by an empty
+    /// list.
+    func save() {
+        if stylesUnreadable { return }
+        guard let x = try? JSONEncoder().encode(custom) else { return }
+        if FileManager.default.fileExists(atPath: file.path) {
+            try? FileManager.default.removeItem(at: file.appendingPathExtension("bak"))
+            try? FileManager.default.copyItem(at: file, to: file.appendingPathExtension("bak"))
+        }
+        try? x.write(to: file, options: .atomic)
+    }
 }

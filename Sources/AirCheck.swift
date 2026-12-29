@@ -53,7 +53,7 @@ enum AirCheck {
         for step in 0..<samples {
             a.seek(Float(step) / Float(samples))
             let f = buildRig(a.goalPose, style: s, heading: 0, eyes: .open, spinner: -1,
-                             time: a.time, speed: 40, gait: 1.6, phase: a.phase)
+                             time: a.time, speed: 40, gait: 1.6, phase: a.phase, metrics: true)
             let lift = a.pose.lift
             // The rig's own feet, which are the ones that touch the ground.
             var rigFeet: [Float] = []

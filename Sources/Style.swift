@@ -15,6 +15,14 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
     case koi, piranha, seahorse, anglerfish
     case octopus, jellyfish, spider, scorpion, butterfly, ant, lobster
     var id: String { rawValue }
+    /// The species code the shader reads: the animal's position in the list.
+    ///
+    /// `allCases.firstIndex` builds a fresh array and walks it on every call,
+    /// and this is asked for once per frame. The dictionary is built once.
+    static let codeByAnimal: [String: Float] = Dictionary(
+        uniqueKeysWithValues: allCases.enumerated().map { ($1.rawValue, Float($0)) }
+    )
+    var code: Float { Animal.codeByAnimal[rawValue] ?? 0 }
     var label: String {
         switch self {
         case .cat: return "猫咪 · Cat"
@@ -293,6 +301,13 @@ struct Style: Codable, Identifiable, Equatable {
         "lobster": "龙虾",
     ]
 
+    /// The built-in characters, indexed by id.
+    ///
+    /// The gallery asks "is this one of ours?" for every character it draws,
+    /// and the answer used to mean walking the whole list of built-ins. The
+    /// dictionary answers it with one hash lookup instead.
+    static let builtinByID: [String: Style] = Dictionary(builtins.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+
     var displayName: String {
         if let zh = Style.zhNames[id] { return "\(zh) · \(name)" }
         return name
@@ -300,6 +315,16 @@ struct Style: Codable, Identifiable, Equatable {
 
     var shortName: String {
         Style.zhNames[id] ?? name
+    }
+
+    /// A short fingerprint of the fields that change how a character looks.
+    ///
+    /// The name and the speech-bubble word are left out on purpose, so
+    /// renaming a character does not make the gallery or the sprite sheet
+    /// redraw it. It also replaces the reflection dump that `"\(s)"` used
+    /// to produce on every lookup in the thumbnail cache.
+    var visualSignature: String {
+        "\(id)|\(animal.rawValue)|\(pattern.rawValue)|\(fur)|\(fur2)|\(eye)|\(pupil)|\(pupilSize)|\(eyeSize)|\(outline)|\(outlineWidth)|\(inner)|\(nose)|\(accent)|\(accessory.rawValue)|\(accessoryColor)|\(chub)|\(head)|\(ears)|\(tail)|\(fluff)|\(emoji)|\(imageFile ?? "")|\(tailKind.rawValue)|\(crest.rawValue)"
     }
 
     static let builtins: [Style] = [
@@ -391,7 +416,7 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "ant", name: "Ant", animal: .ant, pattern: .solid, fur: "5A4038", fur2: "2E201C", eye: "1A1414", pupil: "0A0808", pupilSize: 0.86, eyeSize: 1.08, outline: "F0E8E0", inner: "C06048", nose: false, accent: "8A3A2A", accessoryColor: "8A3A2A", chub: 0.78, head: 0.86, ears: 0.5, tail: 0.85, fluff: 1.0, word: "SCRATCH!"),
         Style(id: "lobster", name: "Lobster", animal: .lobster, pattern: .solid, fur: "D8502E", fur2: "8A2418", eye: "1A1414", pupil: "0A0808", pupilSize: 0.82, eyeSize: 1.06, outline: "FFF0E4", inner: "E86A3A", nose: false, accent: "B03A20", accessoryColor: "8A2014", chub: 1.02, head: 1.02, ears: 0.5, tail: 1.05, fluff: 1.0, word: "CLICK!"),
     ]
-    var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
+    var isBuiltin: Bool { Style.builtinByID[id] != nil }
 
     static func random() -> Style {
         func hex(_ h: CGFloat, _ s: CGFloat, _ b: CGFloat) -> String { NSColor(hue: h.truncatingRemainder(dividingBy: 1), saturation: s, brightness: b, alpha: 1).hex }

@@ -34,6 +34,8 @@ enum SystemPointerSize {
 
     /// The stored pointer size, or 1.0 when the system has no preference.
     static var current: Float {
+        // UserDefaults(suiteName:) is what sees the system's own value here;
+        // CFPreferencesCopyValue on this domain came back empty in testing.
         guard let v = UserDefaults(suiteName: domain)?.object(forKey: key) as? NSNumber else { return standard }
         let f = v.floatValue
         return f > 0 ? clamp(f) : standard
@@ -73,13 +75,11 @@ enum SystemPointerSize {
 
     /// Updates the drawn pointer while the slider is moving.
     ///
-    /// The preference is written so the click dot can follow, but the cursor
-    /// is not hidden and shown again. That rebuild happens once, when the
-    /// drag ends.
+    /// Only the live scale is touched here, so dragging the slider does not
+    /// write to the system preferences on every tick. The preference is
+    /// written once when the drag ends, in `apply`.
     static func preview(_ value: Float) {
-        let v = clamp(value)
-        writePreference(v)
-        setLiveScale(v)
+        setLiveScale(clamp(value))
     }
 
     /// Applies a new pointer size.

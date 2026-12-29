@@ -46,7 +46,7 @@ enum UndulateCheck {
         for step in 0..<8 {
             a.seek(Float(step) / 8)
             let f = buildRig(a.goalPose, style: s, heading: 0, eyes: .open, spinner: -1,
-                             time: a.time, speed: 40, gait: 1.6, phase: a.phase)
+                             time: a.time, speed: 40, gait: 1.6, phase: a.phase, metrics: true)
             // The body's own points, in the order the rig drew them.
             var ys: [Float] = []
             for (wa, wb, _, part) in f.worldPts where part == .body {

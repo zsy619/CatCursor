@@ -54,15 +54,25 @@ struct RigFrame {
     var bones: [[V2]] = []
     /// Whether the bone chains need to be computed this frame.
     var wantBones = false
+    /// Whether the measurement arrays (`groundHeights`, `worldPts`) are wanted.
+    /// The drawing path does not read them, and filling them every frame cost
+    /// an append and a 40-byte tuple per bone. They are only kept for the
+    /// checks and the measurement tool.
+    var collectMetrics = false
 }
 
 func projectGround(_ x: Float, _ y: Float) -> V2 { V2(x, y * camS) }
 
-func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spinner: Float, time: Float, shadow: Float = 1, bones: Bool = false, speed: Float = 0, gait: Float = 1.3, phase: Float = 0) -> RigFrame {
+func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spinner: Float, time: Float, shadow: Float = 1, bones: Bool = false, speed: Float = 0, gait: Float = 1.3, phase: Float = 0, metrics: Bool = false) -> RigFrame {
     var out = RigFrame()
+    // A character is built from a few dozen rounded bones. Reserving the space
+    // up front stops the list from being reallocated and copied several times
+    // on every frame.
+    out.prims.reserveCapacity(120)
     // The bone chains are only needed for the "Show Bones" overlay, so they are not
     // computed at all in the normal render path.
     out.wantBones = bones
+    out.collectMetrics = metrics
     var pose = poseIn
     if s.animal == .corgi {
         pose.hip.z = max(14, pose.hip.z - 8.5)
@@ -100,8 +110,10 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         let x0 = min(pa.x, pb.x) - max(ra, rb) - g, x1 = max(pa.x, pb.x) + max(ra, rb) + g
         let y0 = min(pa.y, pb.y) - max(ra, rb) - g, y1 = max(pa.y, pb.y) + max(ra, rb) + g
         out.prims.append(Prim(a: SIMD4(pa, ra), b: SIMD4(pb, rb), sh: SIMD4(ga.x, ga.y, gb.x, gb.y), up: SIMD4(u, k), info: SIMD4(part.rawValue, t0, t1, side), bb: SIMD4(x0, y0, x1, y1)))
-        out.groundHeights.append(min(wa.z, wb.z))
-        out.worldPts.append((wa, wb, max(ra, rb), part))
+        if out.collectMetrics {
+            out.groundHeights.append(min(wa.z, wb.z))
+            out.worldPts.append((wa, wb, max(ra, rb), part))
+        }
     }
 
     // Torso
@@ -531,57 +543,6 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
         add(a, 6.5, a + V3(-9, 0, -13), 2.0, .fin, k: 3, up: V3(0, 1, 0))
     }
 
-    if s.animal == .giraffe {
-        // A long, tapering muzzle with a dark nose bridge.
-        add(H(7, 0, -3.5), 8.5 * hs, H(20, 0, -5.5), 5.0 * hs, .muzzle, k: 3.5, up: U)
-    }
-    if s.animal == .pig {
-        // The famous flat pink snout disc.
-        //
-        // A pig's snout is a flat round plate on the end of its face, not a
-        // ball. Drawn as one fat capsule it swallowed the nostrils and read
-        // as a snout of a dog, so it is built from a fan of narrow bars
-        // side by side, each of them a little shorter than the one beside
-        // it, which together make a flat oval.
-        let bars: [(Float, Float, Float)] = [
-            (-8.5, 1.9, 14.0), (-4.5, 2.5, 15.5), (0, 2.8, 16.2), (4.5, 2.5, 15.5), (8.5, 1.9, 14.0)
-        ]
-        for (y, r, xEnd) in bars {
-            add(H(11.5, y, -4.6), r * hs, H(xEnd, y, -5.0), r * 0.9 * hs, .snout, k: 2.2, up: U)
-        }
-        // The two nostrils are dark slits in the middle of the pink disc.
-        // They are their own part, so they can be their own colour, and
-        // they stand a little proud of the disc so they are not buried in
-        // it.
-        for side in [Float(1), -1] {
-            add(H(17.4, side * 2.6, -4.2), 1.5 * hs, H(18.2, side * 2.6, -4.6), 1.2 * hs, .nostril, k: 0.9, up: U)
-        }
-    }
-    if s.animal == .crab {
-        // Two big pincers held in front of the face, each a two-segment claw.
-        for side in [Float(1), -1] {
-            let base = H(8, side * 10, -5)
-            let knuckle = base + V3(6, side * 4, 3)
-            add(base, 6.2 * hs, knuckle, 5.2 * hs, .claw, k: 2.2, up: U)
-            add(knuckle, 5.2 * hs, knuckle + V3(9, side * 3.0, 3.5), 3.0 * hs, .claw, k: 1.8, up: U)
-            add(knuckle + V3(9, side * 3.0, 3.5), 3.0 * hs, knuckle + V3(14, side * 2.4, 8.0), 1.0 * hs, .claw, k: 1.3, up: U)
-        }
-    }
-    if s.animal == .frog {
-        // A wide mouth line and two bulging eye bumps on top of the head.
-        add(H(9, 0, -3.0), 6.0 * hs, H(17, 0, -4.5), 4.6 * hs, .muzzle, k: 2.5, up: U)
-        for side in [Float(1), -1] {
-            add(H(-1, side * 8.5, 8.5), 5.4 * hs, H(-1, side * 9.5, 9.0), 5.2 * hs, .acc, k: 1.5, up: U)
-        }
-    }
-    if s.animal == .squirrel {
-        // A short, blunt muzzle.
-        add(H(7.5, 0, -4.5), 7.0 * hs, H(14.5, 0, -5.5), 5.0 * hs, .muzzle, k: 3.0, up: U)
-    }
-    if s.animal == .hedgehog {
-        // A fine pointed snout.
-        add(H(8, 0, -4.0), 5.2 * hs, H(18, 0, -5.0), 1.6 * hs, .muzzle, k: 2.0, up: U)
-    }
     if s.animal == .shark {
         // Wide swept-back triangular pectoral fins + small lower pelvic fins.
         let swing = sin(time * 3.8) * 2.4
@@ -654,23 +615,18 @@ func buildRig(_ poseIn: Pose, style s: Style, heading: Float, eyes: EyeMode, spi
 
     if s.animal.isBird {
         let flap = (pose.fl.z + pose.fr.z) * 0.45
-        for side in [Float(1), -1] {
-            if s.animal == .giraffe {
-        // Two ossicones: the little knobbed horns on top of a giraffe's skull.
-        for side in [Float(1), -1] {
-            add(H(-1, side * 4.5, 12), 2.6 * hs, H(-2, side * 5.5, 21), 1.6 * hs, .horn, k: 1.0, up: F)
-            add(H(-2, side * 5.5, 21), 2.4 * hs, H(-2.5, side * 5.5, 23.5), 2.2 * hs, .horn, k: 1.2, up: F)
-        }
-    }
-    if s.animal == .penguin {
-                // Sleek black penguin flipper-wings hanging neatly at the sides
+        if s.animal == .penguin {
+            // Sleek black penguin flipper-wings hanging neatly at the sides.
+            for side in [Float(1), -1] {
                 let shoulder = pose.chest + V3(0, side * (cr * 0.78), 2)
                 let mid = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + V3(1, side * (hr * 0.96 + flap * 0.7), 0 + flap)
                 let tip = pose.hip + V3(-1, side * (hr * 0.85 + flap * 1.2), -7 + flap * 1.5)
                 add(shoulder, 5.8, mid, 4.6, .fin, k: 2.5, up: V3(0, side, 0), t0: 0, t1: 0.55, side: side)
                 add(mid, 4.6, tip, 2.0, .fin, k: 2.0, up: V3(0, side, 0), t0: 0.55, t1: 1, side: side)
-            } else {
-                let wingPart: Part = s.animal == .owl ? .plume : .body
+            }
+        } else {
+            let wingPart: Part = s.animal == .owl ? .plume : .body
+            for side in [Float(1), -1] {
                 let shoulder = pose.chest + V3(-1, side * (cr * 0.72), 3)
                 let mid = simd_mix(pose.chest, pose.hip, V3(repeating: 0.55)) + V3(0, side * (hr * 0.86), 1 + flap)
                 let tip = pose.hip + V3(-9, side * (hr * 0.62), -1 + flap * 1.4)
@@ -1017,7 +973,7 @@ private func finishRig(out: inout RigFrame, pose: Pose, s: Style, proj: (V3) -> 
     out.u.line = SIMD4(lum < 0.25 ? l3 + (V3(repeating: 1) - l3) * 0.26 : l3 * 0.72, 1)
     out.u.p1 = SIMD4(Float(s.pattern.rawValue), 3.4 * s.outlineWidth, eyes.rawValue, pose.eyeOpen)
     out.u.p2 = SIMD4(pose.mouth, spinner, s.nose ? 1 : 0, s.eyeSize)
-    out.u.p3 = SIMD4(0.17 * shadow, s.pupilSize, Float(Animal.allCases.firstIndex(of: s.animal)!), 0)
+    out.u.p3 = SIMD4(0.17 * shadow, s.pupilSize, s.animal.code, 0)
     let tailCode: Float = [.classic: 0, .puff: 1, .ringed: 2, .dino: 3][tailKind] ?? 0
     let crestCode: Float = [.none: 0, .spikes: 1, .plates: 2, .frill: 3][crest] ?? 0
     out.u.p4 = SIMD4(Float(s.pattern.rawValue), tailCode, crestCode, 0)

@@ -6,11 +6,39 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     let model = Model()
     var overlay: Overlay!, item: NSStatusItem!, window: NSWindow?
     private var hotKey: EventHotKeyRef?, iconWork: DispatchWorkItem?
+    private var hotKeyHandler: EventHandlerRef?
+    /// Whether the global shortcut was actually taken.
+    ///
+    /// Another application may already own the same combination. The call
+    /// reports that, and until now the answer was thrown away, so the menu
+    /// went on promising a shortcut that did nothing. It is kept now and
+    /// shown in the menu.
+    private(set) var hotKeyRegistered = true
+    /// Held open for the life of the process. A second launch cannot take the
+    /// same lock, which is a more reliable single-instance check than
+    /// counting running applications: two launches at the same moment both
+    /// saw one process and both stayed open, and a leftover entry could
+    /// make the only real instance quit itself.
+    private var instanceLock: Int32 = -1
     private let iconQueue = DispatchQueue(label: "local.catcursor.icons", qos: .utility)
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        // A previous run that was killed outright never put the pointer back,
+        // so it is put back now. Otherwise the user would have no pointer.
+        SystemPointer.recoverIfLeftHidden()
         let me = Bundle.main.bundleIdentifier ?? ""
-        if !me.isEmpty, NSRunningApplication.runningApplications(withBundleIdentifier: me).count > 1 { NSApp.terminate(nil); return }
+        let lockURL = Store.folder.appendingPathComponent("catcursor.lock")
+        let fd = open(lockURL.path, O_CREAT | O_RDWR, 0o600)
+        if fd >= 0 {
+            if flock(fd, LOCK_EX | LOCK_NB) != 0 {
+                close(fd)
+                if !me.isEmpty {
+                    NSRunningApplication.runningApplications(withBundleIdentifier: me).first?.activate(options: [.activateAllWindows])
+                }
+                NSApp.terminate(nil); return
+            }
+            instanceLock = fd
+        }
         overlay = Overlay(); overlay.model = model
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu(); menu.delegate = self; item.menu = menu
@@ -25,7 +53,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         Safety.installGlobalHandler()
         // The sounds are loaded in the background, so the very first click
         // does not have to wait for a file to be decoded.
-        Sounds.preload()
+        Sounds.preload(model.current.animal)
         Thumbs.prewarm()
         if CommandLine.arguments.contains("--selftest") { SelfTest.run(overlay, model); return }
         if model.enabled { overlay.start() }
@@ -36,7 +64,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { SelfTest.snap(self.window!.windowNumber, p); print("arrow visible:", SystemPointer.visible); NSApp.terminate(nil) }
         }
     }
-    func applicationWillTerminate(_ n: Notification) { model.save(); overlay?.stop() }
+    func applicationWillTerminate(_ n: Notification) {
+        model.save(); overlay?.stop()
+        if let h = hotKey { UnregisterEventHotKey(h); hotKey = nil }
+        if let e = hotKeyHandler { RemoveEventHandler(e); hotKeyHandler = nil }
+    }
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows f: Bool) -> Bool { openStudio(); return true }
 
     /// The menu bar and Dock icons follow the chosen style.
@@ -75,7 +107,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         }
 
         add("打开控制中心…", #selector(openStudio), key: ",")
-        let t = NSMenuItem(title: model.enabled ? "暂停桌面宠物" : "恢复桌面宠物", action: #selector(toggle), keyEquivalent: "c")
+        let toggleTitle = model.enabled ? "暂停桌面宠物" : "恢复桌面宠物"
+        let t = NSMenuItem(title: hotKeyRegistered ? toggleTitle : "\(toggleTitle)（快捷键已被占用）", action: #selector(toggle), keyEquivalent: "c")
         t.keyEquivalentModifierMask = [.control, .option, .command]; t.target = self; m.addItem(t)
         m.addItem(.separator())
 
@@ -95,7 +128,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
             for s in items {
                 let i = NSMenuItem(title: s.displayName, action: #selector(pick(_:)), keyEquivalent: "")
                 i.target = self; i.representedObject = s.id; i.state = s.id == model.selected ? .on : .off
-                let g = Thumbs.image(s).copy() as! NSImage; g.size = NSSize(width: 26, height: 26); i.image = g
+                let g = Thumbs.menuImage(s); i.image = g
                 sub.addItem(i)
             }
         }
@@ -139,7 +172,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
             w.delegate = self
             w.backgroundColor = TG.nsBg
             w.contentViewController = ControlCenterController(model: model, overlay: overlay)
-            w.center()
+            w.setFrameAutosaveName("CatCursorStudio")
+            if UserDefaults.standard.string(forKey: "NSWindow Frame CatCursorStudio") == nil { w.center() }
             window = w
         }
         NSApp.setActivationPolicy(.regular)
@@ -157,8 +191,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     }
     private func registerHotKey() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, p in Unmanaged<App>.fromOpaque(p!).takeUnretainedValue().toggle(); return noErr }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
-        RegisterEventHotKey(UInt32(kVK_ANSI_C), UInt32(controlKey | optionKey | cmdKey), EventHotKeyID(signature: 0x43415443, id: 1), GetApplicationEventTarget(), 0, &hotKey)
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, p in Unmanaged<App>.fromOpaque(p!).takeUnretainedValue().toggle(); return noErr }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &hotKeyHandler)
+        let status = RegisterEventHotKey(UInt32(kVK_ANSI_C), UInt32(controlKey | optionKey | cmdKey), EventHotKeyID(signature: 0x43415443, id: 1), GetApplicationEventTarget(), 0, &hotKey)
+        hotKeyRegistered = status == noErr
+        if status != noErr { NSLog("CatCursor: global shortcut ⌃⌥⌘C is already taken (OSStatus %d)", status) }
     }
 }
 

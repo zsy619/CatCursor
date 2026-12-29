@@ -107,6 +107,13 @@ enum LayoutCheck {
     /// Runs the check over the project's own sources.
     @discardableResult
     static func run() -> Bool {
+        // The comparison itself is exercised first: a field of the wrong size
+        // must be reported, or this guard would pass without checking anything.
+        let bad = compare([Field(name: "a", bytes: 16)], [Field(name: "a", bytes: 4)])
+        if bad.isEmpty {
+            print("FAIL layoutcheck: a mismatched field was not reported")
+            return false
+        }
         let root = FileManager.default.currentDirectoryPath
         guard let rig = try? String(contentsOfFile: "\(root)/Sources/Rig.swift", encoding: .utf8),
               let renderer = try? String(contentsOfFile: "\(root)/Sources/Renderer.swift", encoding: .utf8) else {

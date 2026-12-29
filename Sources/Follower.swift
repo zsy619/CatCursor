@@ -16,9 +16,6 @@ struct MouseSample {
     var volume: Float? = nil
     var busy = false, small = false
     var perchLedge: WindowLedge? = nil
-    /// Pointer speed in points per second. `hasV` is false when the source could not measure it.
-    var vx: CGFloat = 0, vy: CGFloat = 0
-    var hasV = false
 }
 
 /// Decides what the cat does and where it stands. Position is the cat's feet, in screen points.

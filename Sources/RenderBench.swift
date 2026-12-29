@@ -16,6 +16,10 @@ import simd
 
 enum RenderBench {
     static func run(_ frames: Int) -> Bool {
+        guard Renderer.shared.isAvailable else {
+            print("FAIL Metal is not available on this Mac, so nothing can be drawn")
+            return false
+        }
         setvbuf(stdout, nil, _IOFBF, 1 << 16)
         let n = max(10, frames)
         var rows: [(String, Double, Int)] = []

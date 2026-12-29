@@ -72,8 +72,16 @@ enum Catalog {
     /// The catalogue species, in menu order.
     static let animals: [String] = names.map { $0.id }
 
+    /// The catalogue species, indexed by id.
+    ///
+    /// The lookups below used to walk the whole list for every question, and
+    /// the gallery asks for a species name once per character per redraw.
+    /// The dictionary turns each of those into a single hash lookup.
+    static let byID: [String: (zh: String, en: String, group: AnimalGroup)] =
+        Dictionary(names.map { ($0.id, (zh: $0.zh, en: $0.en, group: $0.group)) }, uniquingKeysWith: { a, _ in a })
+
     /// The Chinese display name for a catalogue species.
-    static func zh(_ id: String) -> String? { names.first { $0.id == id }?.zh }
+    static func zh(_ id: String) -> String? { byID[id]?.zh }
     /// The speech-bubble word for each catalogue species.
     static let words: [String: String] = [
         "cow": "MOO!", "sheep": "BAA!", "horse": "NEIGH!", "goat": "BAA!", "sheepdog": "WOOF!",
@@ -91,7 +99,7 @@ enum Catalog {
         "ant": "SCRATCH!", "lobster": "CLICK!"
     ]
     /// The English display name for a catalogue species.
-    static func en(_ id: String) -> String? { names.first { $0.id == id }?.en }
+    static func en(_ id: String) -> String? { byID[id]?.en }
     /// The group a catalogue species belongs to.
-    static func group(_ id: String) -> AnimalGroup { names.first { $0.id == id }?.group ?? .cats }
+    static func group(_ id: String) -> AnimalGroup { byID[id]?.group ?? .cats }
 }

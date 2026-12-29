@@ -87,6 +87,14 @@ enum SelfTest {
         Safety.guarded { }
         check("a good frame is not counted", Safety.skippedFrames == before + 1)
         for _ in 0..<200 { let r = Style.random(); if (try? JSONDecoder().decode(Style.self, from: JSONEncoder().encode(r))) != r { check("style round trip", false) } }
+        // A file written by an older version is missing most keys; every one
+        // of them has to fall back to its default rather than fail the read.
+        if let legacy = "[{\"id\":\"legacy\",\"name\":\"Legacy\"}]".data(using: .utf8),
+           let list = try? JSONDecoder().decode([Style].self, from: legacy) {
+            check("an older saved style still loads", list.count == 1 && list[0].id == "legacy" && list[0].animal == .cat && list[0].tailKind == .auto)
+        } else {
+            check("an older saved style still loads", false)
+        }
         f = fresh(); _ = run(0.6, f) { _, _ in at(900, 500) }; _ = run(1.5, f) { _, _ in at(900, 500) }
         check("turns back to face you", abs(wrapAngle(f.anim.heading + 0.8)) < 0.1, "\(f.anim.heading)")
         if ProcessInfo.processInfo.environment["CATCURSOR_DIR"] != nil {

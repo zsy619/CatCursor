@@ -49,7 +49,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
     float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
-    float nearBox = 1e3; int nearBoxIdx = 0;    float2 gy = float2(1, 2.1);
+    float2 gy = float2(1, 2.1);
     for (int i = 0; i < n; i++) {
         constant Prim &q = pr[i];
         int part = int(q.info.x);
@@ -77,7 +77,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         float2 dd = max(q.bb.xy - p, p - q.bb.zw);
         float boxDist2 = dot(max(dd, 0.0), max(dd, 0.0));
         float lim = 14.0 + q.up.w;
-        if (boxDist2 > lim * lim) { if (boxDist2 < nearBox) { nearBox = boxDist2; nearBoxIdx = i; } continue; }
+        if (boxDist2 > lim * lim) continue;
 
         float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
         D = smin(D, d, q.up.w);
@@ -427,15 +427,22 @@ fragment float4 fs(V in [[stage_in]], constant U &u [[buffer(0)]], constant Prim
 
 final class Renderer {
     static let shared = Renderer()
-    let device: MTLDevice
-    private let queue: MTLCommandQueue
-    private let pipe: MTLRenderPipelineState
+    let device: MTLDevice?
+    private let queue: MTLCommandQueue?
+    private let pipe: MTLRenderPipelineState?
+    /// Whether the renderer can draw at all.
+    ///
+    /// A Mac without a Metal device (or one where the shader cannot be built)
+    /// simply cannot draw the pet. That is reported in the log and the rest
+    /// of the application keeps running, instead of taking the whole process
+    /// down on launch.
+    var isAvailable: Bool { device != nil && queue != nil && pipe != nil }
     /// Pool of reusable primitive buffers returned only after the GPU finishes each command buffer.
     /// Prevents overwriting in-flight GPU memory when multiple CatViews or offscreen stills render concurrently.
     private let poolLock = NSLock()
     private var primPool: [MTLBuffer] = []
 
-    private func checkoutPrimBuffer(length needed: Int) -> MTLBuffer {
+    private func checkoutPrimBuffer(length needed: Int) -> MTLBuffer? {
         poolLock.lock()
         if let i = primPool.firstIndex(where: { $0.length >= needed }) {
             let b = primPool.remove(at: i)
@@ -443,7 +450,7 @@ final class Renderer {
             return b
         }
         poolLock.unlock()
-        return device.makeBuffer(length: max(needed, 8192), options: .storageModeShared)!
+        return device?.makeBuffer(length: max(needed, 8192), options: .storageModeShared)
     }
 
     private func returnPrimBuffer(_ b: MTLBuffer) {
@@ -453,7 +460,11 @@ final class Renderer {
     }
 
     private init() {
-        guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue() else { fatalError("Metal is not available on this Mac") }
+        guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue() else {
+            NSLog("CatCursor: Metal is not available on this Mac; the pet cannot be drawn")
+            device = nil; queue = nil; pipe = nil
+            return
+        }
         device = d; queue = q
         do {
             let lib = try d.makeLibrary(source: shaderSource, options: nil)
@@ -461,10 +472,14 @@ final class Renderer {
             pd.vertexFunction = lib.makeFunction(name: "vs"); pd.fragmentFunction = lib.makeFunction(name: "fs")
             pd.colorAttachments[0].pixelFormat = .bgra8Unorm
             pipe = try d.makeRenderPipelineState(descriptor: pd)
-        } catch { fatalError("Shader: \(error)") }
+        } catch {
+            NSLog("CatCursor: shader could not be built: %@", "\(error)")
+            pipe = nil
+        }
     }
 
     private func encode(_ f: RigFrame, to tex: MTLTexture, scale: Float, offset: V2 = V2()) -> MTLCommandBuffer? {
+        guard let queue, let pipe else { return nil }
         guard let cb = queue.makeCommandBuffer() else { return nil }
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = tex; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].storeAction = .store
@@ -492,12 +507,21 @@ final class Renderer {
         e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
         let stride = MemoryLayout<Prim>.stride
         let needed = stride * prims.count
-        let buf = checkoutPrimBuffer(length: needed)
-        buf.contents().copyMemory(from: prims, byteCount: needed)
+        guard let buf = checkoutPrimBuffer(length: needed) else { e.endEncoding(); return nil }
+        // Copy through the array's own contiguous storage. The previous form
+        // passed the array straight to copyMemory, which made Foundation
+        // bridge it to a temporary buffer on every frame.
+        prims.withUnsafeBytes { src in
+            guard let base = src.baseAddress else { return }
+            buf.contents().copyMemory(from: base, byteCount: needed)
+        }
         e.setFragmentBuffer(buf, offset: 0, index: 1)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
         e.endEncoding()
-        cb.addCompletedHandler { [weak self] _ in self?.returnPrimBuffer(buf) }
+        cb.addCompletedHandler { [weak self] done in
+            if let e = done.error { NSLog("CatCursor: command buffer failed: %@", e.localizedDescription) }
+            self?.returnPrimBuffer(buf)
+        }
         return cb
     }
 
@@ -509,6 +533,7 @@ final class Renderer {
 
     /// Still picture. `crop` is in canvas units (origin bottom left).
     func image(_ f: RigFrame, crop: CGRect, scale: CGFloat) -> CGImage? {
+        guard let device else { return nil }
         let w = Int(crop.width * scale), h = Int(crop.height * scale)
         let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
         td.usage = [.renderTarget, .shaderRead]

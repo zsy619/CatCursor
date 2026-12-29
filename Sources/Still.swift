@@ -187,10 +187,21 @@ enum Still {
 
 /// "Picture" characters: an emoji or the user's own image with a sticker edge.
 enum Sticker {
+    /// The cache is shared by the main thread (the overlay) and the background
+    /// queue that pre-warms thumbnails, so it is guarded. Clearing the whole
+    /// cache whenever it got large also meant redrawing every sticker again;
+    /// the oldest entry is dropped instead.
+    private static let lock = NSLock()
     private static var cache: [String: CGImage] = [:]
+    private static var order: [String] = []
+    private static let limit = 64
+
     static func image(_ s: Style) -> CGImage? {
         let key = "\(s.emoji)|\(s.imageFile ?? "")|\(s.outline)|\(s.outlineWidth)"
-        if let i = cache[key] { return i }
+        lock.lock()
+        let hit = cache[key]
+        lock.unlock()
+        if let i = hit { return i }
         let N = 360, c = { CGContext(data: nil, width: N, height: N, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)! }
         let base = c(), box = CGRect(x: 30, y: 30, width: 300, height: 300)
         base.interpolationQuality = .high
@@ -208,14 +219,29 @@ enum Sticker {
         let out = c()
         if let m = mask.makeImage() { for i in 0..<32 { let g = CGFloat(i) / 32 * 2 * .pi, r = 10 * CGFloat(s.outlineWidth); out.draw(m, in: CGRect(x: cos(g) * r, y: sin(g) * r, width: CGFloat(N), height: CGFloat(N))) } }
         out.draw(art, in: CGRect(x: 0, y: 0, width: N, height: N))
-        let r = out.makeImage(); if cache.count > 30 { cache.removeAll() }; cache[key] = r; return r
+        let r = out.makeImage()
+        lock.lock()
+        if cache[key] == nil {
+            order.append(key)
+            if order.count > limit { cache.removeValue(forKey: order.removeFirst()) }
+            cache[key] = r
+        } else {
+            cache[key] = r
+        }
+        lock.unlock()
+        return r
     }
 }
 
 enum Store {
     static let folder: URL = {
         if let t = ProcessInfo.processInfo.environment["CATCURSOR_DIR"] { return URL(fileURLWithPath: t) }
-        let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Cat Cursor")
-        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u
+        var u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Cat Cursor")
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        // The folder holds pictures the user picked as stickers, which can be
+        // personal photos. They are not things to copy into a backup.
+        var values = URLResourceValues(); values.isExcludedFromBackup = true
+        try? u.setResourceValues(values)
+        return u
     }()
 }

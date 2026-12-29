@@ -40,7 +40,7 @@ enum HoofCheck {
             a.catalogProfile = s.animal.profile
         }
         a.play(.idle, restart: true); a.seek(0.2)
-        let f = buildRig(a.pose, style: s, heading: 0, eyes: .open, spinner: -1, time: 0.2, shadow: 0)
+        let f = buildRig(a.pose, style: s, heading: 0, eyes: .open, spinner: -1, time: 0.2, shadow: 0, metrics: true)
         // The hoof pieces of one leg are the ones that share a position
         // along the body. The pieces of a split hoof are side by side, so
         // they share their place on the body and differ across it.

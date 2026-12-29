@@ -7,6 +7,15 @@ enum SystemPointer {
     private typealias Conn = @convention(c) () -> Int32
     private typealias SetProp = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
     private static var hidden = 0
+    /// Whether this application has hidden the pointer.
+    ///
+    /// The flag is written to the defaults so that the next launch can tell
+    /// that the previous run did not put the pointer back. A process that is
+    /// killed outright never gets to run its cleanup, and the pointer would
+    /// otherwise stay hidden for the rest of the session, leaving the user
+    /// with no pointer at all.
+    private static let flagKey = "catCursorPointerHidden"
+    private static let defaults = UserDefaults.standard
     private static let ready: Bool = {
         let h = dlopen(nil, RTLD_NOW)
         guard let a = dlsym(h, "_CGSDefaultConnection") ?? dlsym(h, "CGSMainConnectionID"), let b = dlsym(h, "CGSSetConnectionProperty") else { return false }
@@ -18,7 +27,7 @@ enum SystemPointer {
 
     static func hide() {
         guard ready else { return }
-        if hidden == 0 { if CGDisplayHideCursor(CGMainDisplayID()) == .success { hidden = 1 } }
+        if hidden == 0 { if CGDisplayHideCursor(CGMainDisplayID()) == .success { hidden = 1; defaults.set(true, forKey: flagKey) } }
         else if visible {
             // Something (an app activating, a cursor change) brought the arrow back.
             // Hide it again directly without calling CGDisplayShowCursor first (which flashes the arrow),
@@ -31,6 +40,33 @@ enum SystemPointer {
             CGDisplayShowCursor(CGMainDisplayID())
             hidden -= 1
         }
+        if hidden == 0 { defaults.set(false, forKey: flagKey) }
+    }
+
+    /// Puts the pointer back if a previous run left it hidden.
+    ///
+    /// This is called once when the application starts. A run that was
+    /// killed outright never reached `show()`, so the window server still
+    /// thinks the pointer is hidden, and the user would have no pointer at
+    /// all until they logged out.
+    static func recoverIfLeftHidden() {
+        guard defaults.bool(forKey: flagKey) else { return }
+        // The window server keeps its own count of how many times the cursor
+        // was hidden, so it is asked to show the cursor a few times to make
+        // sure the count reaches zero.
+        for _ in 0..<4 { CGDisplayShowCursor(CGMainDisplayID()) }
+        defaults.set(false, forKey: flagKey)
+    }
+
+    /// Shows the pointer from a signal handler, just before the process exits.
+    ///
+    /// Only the window server call itself is made here: a signal handler
+    /// should not touch defaults or allocate. The flag is left as it is and
+    /// cleared by `recoverIfLeftHidden` on the next launch, which asks the
+    /// window server to show the pointer again (harmless when it is already
+    /// visible).
+    static func restoreOnCrash() {
+        for _ in 0..<4 { CGDisplayShowCursor(CGMainDisplayID()) }
     }
 }
 
@@ -67,45 +103,55 @@ func overlayWindow(_ size: CGSize, level: Int) -> NSWindow {
     return w
 }
 
-/// True when a visible window is drawn in front of the click dot.
-/// Some system alerts report a lower level and still sit in front, which hides
-/// the pet while the real arrow is suppressed.
-enum OverlayCover {
-    static func covers(dotWindow: Int) -> Bool {
-        guard dotWindow > 0,
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return false }
-        let myPID = ProcessInfo.processInfo.processIdentifier
-        for info in list {
-            let num = info[kCGWindowNumber as String] as? Int ?? 0
-            if num == dotWindow { return false }
-            if let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid == myPID { continue }
-            let owner = info[kCGWindowOwnerName as String] as? String ?? ""
-            let name = info[kCGWindowName as String] as? String ?? ""
-            if owner == "Window Server", name == "Cursor" || name == "Menubar" { continue }
-            if (info[kCGWindowAlpha as String] as? Double ?? 1) < 0.15 { continue }
-            if (info[kCGWindowLayer as String] as? Int ?? 0) < 0 { continue }
-            guard let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: boundsDict),
-                  rect.width >= 40, rect.height >= 40 else { continue }
-            return true
-        }
-        return false
-    }
-}
-
 /// Scans visible application window top bars via CGWindowListCopyWindowInfo (degrades silently if unavailable).
 enum WindowPerchScanner {
-    /// One pass over the window list that yields both the menu-open flag and the perch ledges.
-    /// The old code walked the list twice every poll (once for the menu layer, once for the ledges).
-    static func scan(primaryHeight: CGFloat, includeLedges: Bool) -> (ledges: [WindowLedge], menuOpen: Bool) {
+    /// One pass over the window list that yields the menu-open flag, the perch
+    /// ledges, and whether a window sits in front of the click dot.
+    ///
+    /// All three were worked out from separate calls to
+    /// `CGWindowListCopyWindowInfo`, and the cover check ran on the main
+    /// thread. They are answered from the same list now.
+    static func scan(includeLedges: Bool, dotWindow: Int = 0) -> (ledges: [WindowLedge], menuOpen: Bool, covered: Bool) {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
-            return ([], false)
+            return ([], false, false)
         }
         var menuOpen = false
         for info in list where (info[kCGWindowLayer as String] as? Int) == 101 { menuOpen = true; break }
-        guard includeLedges else { return ([], menuOpen) }
         let myPID = ProcessInfo.processInfo.processIdentifier
+        // The list is in front-to-back order, so the check stops as soon as the
+        // click dot itself is reached.
+        var covered = false
+        if dotWindow > 0 {
+            for info in list {
+                let num = info[kCGWindowNumber as String] as? Int ?? 0
+                if num == dotWindow { break }
+                if let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid == myPID { continue }
+                let owner = info[kCGWindowOwnerName as String] as? String ?? ""
+                // The Dock, the menu bar and the status items are always drawn
+                // over normal windows. They are not alerts sitting in front
+                // of the pointer, and counting them made the real arrow flash
+                // back whenever the pointer crossed those parts of the screen.
+                if ["Window Server", "Dock", "SystemUIServer", "Control Center"].contains(owner) { continue }
+                if (info[kCGWindowAlpha as String] as? Double ?? 1) < 0.15 { continue }
+                if (info[kCGWindowLayer as String] as? Int ?? 0) < 0 { continue }
+                guard let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                      let rect = CGRect(dictionaryRepresentation: boundsDict),
+                      rect.width >= 40, rect.height >= 40 else { continue }
+                covered = true
+                break
+            }
+        }
+        guard includeLedges else { return ([], menuOpen, covered) }
         var ledges: [WindowLedge] = []
+        // The window list is in CoreGraphics coordinates, which have their
+        // origin at the top left of the whole desktop and count up as they go
+        // down. The pet's coordinates have their origin at the bottom left
+        // and count up as they go up. The conversion therefore has to go
+        // through the height of the whole desktop, not the height of the
+        // main screen: on a machine with a second screen above the first,
+        // using the main screen's height puts every window a whole screen
+        // out of place.
+        let desktopHeight = desktopTop
         for info in list {
             guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0 else { continue }
             if let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid == myPID { continue }
@@ -114,12 +160,29 @@ enum WindowPerchScanner {
                   let cgRect = CGRect(dictionaryRepresentation: boundsDict),
                   cgRect.width >= 200, cgRect.height >= 100 else { continue }
             // Convert CoreGraphics top-left origin to AppKit bottom-left origin
-            let topBarY = primaryHeight - cgRect.minY
-            guard topBarY > 60 && topBarY < primaryHeight - 24 else { continue }
+            let topBarY = desktopHeight - cgRect.minY
+            guard topBarY > 60 && topBarY < desktopHeight - 24 else { continue }
             ledges.append(WindowLedge(minX: cgRect.minX + 40, maxX: cgRect.maxX - 40, y: topBarY))
             if ledges.count >= 16 { break }
         }
-        return (ledges, menuOpen)
+        return (ledges, menuOpen, covered)
+    }
+
+    /// The height of the whole desktop in CoreGraphics coordinates.
+    ///
+    /// This is the distance from the top of the topmost screen to the bottom
+    /// of the bottommost one, which is the number the conversion above
+    /// needs. It is worked out from the screens rather than taken from the
+    /// main screen, so that a second screen above the first is accounted for.
+    static var desktopTop: CGFloat {
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { return NSScreen.main?.frame.height ?? 900 }
+        // The CoreGraphics origin is the top left of the main screen, so the
+        // top of the desktop is the smallest screen origin in that space.
+        // NSScreen's frames are already in the same space, with the origin
+        // at the bottom left of the bottom-left screen.
+        let union = screens.reduce(CGRect.null) { $0.union($1.frame) }
+        return union.maxY
     }
 
     static func nearestLedge(for pointer: CGPoint, in ledges: [WindowLedge], threshold: CGFloat = 42) -> WindowLedge? {
@@ -144,7 +207,7 @@ final class Overlay: NSObject {
     private let dotWin = overlayWindow(CGSize(width: 96, height: 96), level: OverlayLevel.dot)
     private let dot = CALayer(), glyph = CALayer()
     private var link: CADisplayLink?, before: CFTimeInterval = 0, slow: Double = 0, tick = 0
-    private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
+    private var counts: (l: UInt32, r: UInt32, o: UInt32) = (0, 0, 0), keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
     private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false, observers: [NSObjectProtocol] = []
     private var ledges: [WindowLedge] = []
     private let scanQueue = DispatchQueue(label: "local.catcursor.windowscan", qos: .utility)
@@ -157,6 +220,12 @@ final class Overlay: NSObject {
     /// Side length of the click-dot window. It grows with the pointer so a
     /// scaled hand or I-beam still fits around the hotspot.
     private var pointerSide: CGFloat = 96
+    /// Whether the overlay windows have been put on top at least once.
+    /// They only need to be ordered again when the level changes or when
+    /// another application becomes active, not on every poll.
+    private var orderedOnTop = false
+    private var topLevel: (pet: Int, dot: Int)?
+    private var wantPointerHidden = false
     let yarn = Yarn()
     var script: ((Double) -> MouseSample?)?
     private var scriptT = 0.0
@@ -188,15 +257,31 @@ final class Overlay: NSObject {
 
         let nc = NSWorkspace.shared.notificationCenter
         observers = [nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
-                     nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) }]
+                     nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) },
+                     nc.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.keepPointerOnTop(force: true) },
+                     NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+                         // A screen was added, removed or resized: the ledges were
+                         // worked out in the old coordinates, so drop them and let
+                         // the next scan fill them in again.
+                         self?.ledges = []
+                         self?.applyDotSize()
+                     }]
         makeLink()
     }
     func stop() {
         guard running else { return }
         running = false; link?.invalidate(); link = nil
         monitors.forEach(NSEvent.removeMonitor); monitors = []
-        observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver); observers = []
+        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers = []
         win.orderOut(nil); dotWin.orderOut(nil); yarn.remove(); SystemPointer.show()
+        // Reset the state the next start depends on, so resuming does not
+        // begin from whatever the last run happened to leave behind.
+        pointerCovered = false; menuOpen = false; ledges = []
+        glyphSig = ""; dotScale = 0; typingHidden = false; fade = 1; tick = 0; slow = 0
+        orderedOnTop = false
+        wantPointerHidden = false
     }
     private func makeLink() {
         link?.invalidate()
@@ -204,8 +289,10 @@ final class Overlay: NSObject {
         link?.add(to: .main, forMode: .common)
     }
 
-    private func readCounts() -> [UInt32] {
-        [.leftMouseDown, .rightMouseDown, .otherMouseDown].map { CGEventSource.counterForEventType(.combinedSessionState, eventType: $0) }
+    private func readCounts() -> (l: UInt32, r: UInt32, o: UInt32) {
+        (CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown),
+         CGEventSource.counterForEventType(.combinedSessionState, eventType: .rightMouseDown),
+         CGEventSource.counterForEventType(.combinedSessionState, eventType: .otherMouseDown))
     }
     private static func signature(_ c: NSCursor) -> String { "\(c.image.size)\(c.hotSpot)" }
 
@@ -213,8 +300,13 @@ final class Overlay: NSObject {
         var m = MouseSample()
         m.p = NSEvent.mouseLocation
         let b = NSEvent.pressedMouseButtons; m.left = b & 1 != 0; m.right = b & 2 != 0; m.other = b & 4 != 0
-        let c = readCounts()
-        m.leftClicks = Int(c[0] &- counts[0]); m.rightClicks = Int(c[1] &- counts[1]); m.otherClicks = Int(c[2] &- counts[2]); counts = c
+        // The three click counters are cumulative, so reading them every
+        // other frame still sees every click, at most one frame later, and
+        // halves the round trips to the window server.
+        if tick & 1 == 0 {
+            let c = readCounts()
+            m.leftClicks = Int(c.l &- counts.l); m.rightClicks = Int(c.r &- counts.r); m.otherClicks = Int(c.o &- counts.o); counts = c
+        }
         m.scroll = scroll; scroll = 0; m.volume = volumeEvent; volumeEvent = nil
         m.busy = CACurrentMediaTime() < busyUntil; m.small = menuOpen
         if model.windowPerching && !menuOpen {
@@ -255,23 +347,29 @@ final class Overlay: NSObject {
         if !wantLedges && !ledges.isEmpty { ledges = [] }
         if !scanInFlight {
             scanInFlight = true
-            let primaryHeight = NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame.height ?? NSScreen.main?.frame.height ?? 900
+            let dotNum = dotWin.windowNumber
             scanQueue.async { [weak self] in
-                let result = WindowPerchScanner.scan(primaryHeight: primaryHeight, includeLedges: wantLedges)
+                let result = WindowPerchScanner.scan(includeLedges: wantLedges, dotWindow: dotNum)
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.menuOpen = result.menuOpen
                     self.ledges = self.model.windowPerching ? result.ledges : []
+                    self.pointerCovered = result.covered
                     self.scanInFlight = false
                 }
             }
         }
         // When the pet follows the system, the system pointer size is the
         // source of truth, so it is read on every poll.
+        //
+        // The value that is read goes into its own field. Writing it back
+        // into `pointerSize` would count as a change made by the user, and
+        // the model would then write the system's own value straight back
+        // into the system preferences.
         if model.followSystemPointer {
             let sys = SystemPointerSize.liveScale
-            if abs(sys - model.pointerSize) > 0.01 {
-                model.pointerSize = sys
+            if abs(sys - model.systemPointerSize) > 0.01 {
+                model.systemPointerSize = sys
             }
         }
         // The click dot stands in for the pointer, so its size follows the
@@ -285,7 +383,6 @@ final class Overlay: NSObject {
             glyphSig = ""
         }
         keepPointerOnTop()
-        pointerCovered = OverlayCover.covers(dotWindow: dotWin.windowNumber)
         if model.showDot, let c = NSCursor.currentSystem {
             let scale = CGFloat(SystemPointerSize.size)
             let sig = Self.signature(c) + "|\(scale)"
@@ -317,15 +414,30 @@ final class Overlay: NSObject {
         var m: MouseSample
         if let s = script { scriptT += dt; guard let x = s(scriptT) else { NSApp.terminate(nil); return }; m = x } else { m = sample() }
 
-        if model.hidePointer, script == nil, !pointerCovered { if tick % 6 == 0 { SystemPointer.hide() } } else { SystemPointer.show() }
+        // The pointer only has to be shown again when the wish to hide it
+        // changes; calling show() on every frame was a round trip to the
+        // window server sixty times a second for nothing.
+        let shouldHide = model.hidePointer && script == nil && !pointerCovered
+        if shouldHide != wantPointerHidden {
+            wantPointerHidden = shouldHide
+            if shouldHide { SystemPointer.hide() } else { SystemPointer.show() }
+        } else if shouldHide, tick % 6 == 0 {
+            // Something (switching apps, a cursor change) may bring the arrow
+            // back while it is meant to be hidden; hide() puts it away again.
+            SystemPointer.hide()
+        }
         let k = CGFloat(model.size) / 100
         follower.size = k; follower.allowSleep = model.naps
         let wasP = follower.pos
         follower.step(dt, m)
         if script == nil, let c = follower.cue { model.sound(c) }
 
-        let kc = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
-        if kc != keys { keys = kc; if model.hideTyping, follower.idle > 0.3 { typingHidden = true } }
+        // Typing is checked at about 10 Hz rather than every frame; a single
+        // missed key is still caught on the next look.
+        if tick % 6 == 0 {
+            let kc = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
+            if kc != keys { keys = kc; if model.hideTyping, follower.idle > 0.3 { typingHidden = true } }
+        }
         if follower.idle < 0.05 { typingHidden = false }
         fade += ((typingHidden ? 0 : 1) - fade) * CGFloat(1 - exp(-10 * dt))
         win.alphaValue = fade * CGFloat(model.opacity)
@@ -346,24 +458,38 @@ final class Overlay: NSObject {
         dotWin.setFrameOrigin(CGPoint(x: m.p.x - mid, y: m.p.y - mid))
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
 
-        // Keep active rendering locked at native refresh (60fps on 60Hz, 120fps on ProMotion) without
-        // mid-motion frame-rate switching; only step down after sustained stillness or deep sleep.
-        let quiet = follower.idle > 3.0 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
-        let want: Float = (follower.anim.act == .sleep && follower.idle > 45) ? 15 : (quiet ? 30 : 120)
+        // Keep active rendering at a comfortable rate: 60 fps normally, 30 fps
+        // in Low Power Mode or after the pet has settled, and 15 fps once it
+        // is asleep. A 120 Hz display gains nothing here because nothing the
+        // pet does is fast enough to need it, and the extra frames cost power.
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
+        let want: Float = lowPower ? 30 : ((follower.anim.act == .sleep && follower.idle > 25) ? 15 : (quiet ? 30 : 60))
         if l.preferredFrameRateRange.preferred != want {
-            let minF: Float = want == 120 ? 60 : want
-            l.preferredFrameRateRange = CAFrameRateRange(minimum: minF, maximum: want, preferred: want)
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: want, maximum: want, preferred: want)
         }
     }
 
     var windowNumber: Int { win.windowNumber }
 
     /// Puts the pet and the click dot back above system dialogs.
-    private func keepPointerOnTop() {
-        win.level = NSWindow.Level(OverlayLevel.pet)
-        dotWin.level = NSWindow.Level(OverlayLevel.dot)
-        win.orderFrontRegardless()
-        dotWin.orderFrontRegardless()
+    ///
+    /// This used to reorder both windows on every poll, which is a round trip
+    /// to the window server sixty times a second for no reason. The windows
+    /// are only reordered when their level changes, when another application
+    /// becomes active, or the first time after starting.
+    private func keepPointerOnTop(force: Bool = false) {
+        let pl = OverlayLevel.pet, dl = OverlayLevel.dot
+        if force || !orderedOnTop || topLevel?.pet != pl || topLevel?.dot != dl {
+            win.level = NSWindow.Level(pl)
+            dotWin.level = NSWindow.Level(dl)
+            topLevel = (pl, dl)
+        }
+        if force || !orderedOnTop {
+            win.orderFrontRegardless()
+            dotWin.orderFrontRegardless()
+            orderedOnTop = true
+        }
     }
 }
 

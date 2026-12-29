@@ -95,7 +95,7 @@ enum AnatomyCheck {
             a.catalogProfile = s.animal.profile
         }
         a.play(.idle, restart: true); a.seek(t)
-        let f = buildRig(a.pose, style: s, heading: 0, eyes: .open, spinner: -1, time: t, shadow: 0)
+        let f = buildRig(a.pose, style: s, heading: 0, eyes: .open, spinner: -1, time: t, shadow: 0, metrics: true)
         guard !f.worldPts.isEmpty else { return nil }
 
         var m = Measurement()

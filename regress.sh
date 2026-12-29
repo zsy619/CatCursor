@@ -38,11 +38,21 @@ run features    $B --features
 run air         $B --air
 run uicheck    $B --uicheck
 run uicolors   $B --uicolors
-run pointercolor $B --pointercolor
-run pointerspeed $B --pointerspeed
-run measure     $B --measure summary
-run bench       $B --bench 40
-run pointersize $B --pointersize
+# The pointer checks below write to the user's own system preferences and
+# put them back at the end. A run that is interrupted in between leaves the
+# pointer changed, so they only run when asked for explicitly.
+if [[ "${1:-}" == "--system" ]]; then
+  run pointercolor $B --pointercolor
+  run pointerspeed $B --pointerspeed
+  run cursorimage $B --cursorimage
+  run measure     $B --measure summary
+  run bench       $B --bench 40
+  run pointersize $B --pointersize
+else
+  printf '  SKIP  %-14s pass --system to run the checks that touch system preferences\n' "pointer*"
+  run measure     $B --measure summary
+  run bench       $B --bench 40
+fi
 
 rm -rf /tmp/catcursor-logictest && mkdir -p /tmp/catcursor-logictest
 out=$(CATCURSOR_DIR=/tmp/catcursor-logictest $B --logictest 2>&1)

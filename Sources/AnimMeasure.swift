@@ -111,7 +111,7 @@ enum AnimMeasure {
             // The rig is built from the goal pose, so the spring that smooths
             // the pose is not part of the reading.
             let f = buildRig(a.goalPose, style: s, heading: 0, eyes: a.eyes, spinner: -1,
-                             time: a.time, speed: a.speed, gait: a.gait, phase: a.phase)
+                             time: a.time, speed: a.speed, gait: a.gait, phase: a.phase, metrics: true)
             for (idx, pr) in f.prims.enumerated() where pr.info.x == Part.paw.rawValue || pr.info.x == Part.hoof.rawValue {
                 footX[idx, default: []].append(pr.b.x + bodyX)
                 footZ[idx, default: []].append(f.groundHeights[idx])

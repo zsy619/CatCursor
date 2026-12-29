@@ -39,23 +39,39 @@ enum Safety {
             skippedFrames += 1
             lastError = String(describing: error)
             // The log is the only place the reason goes. A user watching a
-            // pet should not have to read an error to enjoy it.
-            NSLog("CatCursor: a frame was skipped (%@)", lastError)
+            // pet should not have to read an error to enjoy it. A fault
+            // that repeats every frame would otherwise write a line sixty
+            // times a second, so the log is limited to one line every five
+            // seconds.
+            let now = CFAbsoluteTimeGetCurrent()
+            if now - lastLog > 5 {
+                lastLog = now
+                NSLog("CatCursor: a frame was skipped (%@)", lastError)
+            }
         }
     }
+    private static var lastLog: CFTimeInterval = 0
 
     /// Installs the handler for anything that is not caught anywhere else.
     ///
-    /// The exception is logged and the app carries on. Without this, one
-    /// uncaught error closes the window and the menu bar item with it, and
-    /// the user's pointer is left with nothing following it.
+    /// A Swift fatal error is not an Objective-C exception: it raises a signal
+    /// and the process is gone before any handler runs. So the signals that
+    /// end a process are caught as well, purely so the system pointer can be
+    /// put back before exiting. Without that the user's cursor stays hidden
+    /// until they log out. The Objective-C exception handler is kept for the
+    /// log message; it cannot keep the app alive.
     static func installGlobalHandler() {
         NSSetUncaughtExceptionHandler { exception in
-            // The handler is a plain C function, so it cannot reach the
-            // counters above. The reason still goes to the log, which is
-            // what a fault is read from.
             let reason = exception.reason?.debugDescription ?? "unknown"
             NSLog("CatCursor: uncaught exception (%@)", reason)
+        }
+        let restore: @convention(c) (Int32) -> Void = { sig in
+            SystemPointer.restoreOnCrash()
+            signal(sig, SIG_DFL)
+            raise(sig)
+        }
+        for sig in [SIGTERM, SIGINT, SIGHUP, SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP] {
+            signal(sig, restore)
         }
     }
 }

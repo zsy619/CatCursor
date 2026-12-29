@@ -137,7 +137,7 @@ enum FeatureCheck {
             a.catalogAspect = s.animal.profile.aspect
             a.catalogProfile = s.animal.profile
             a.play(.idle, restart: true); a.seek(0.2)
-            let f = buildRig(a.pose, style: s, heading: 0, eyes: .open, spinner: -1, time: 0.2, shadow: 0)
+            let f = buildRig(a.pose, style: s, heading: 0, eyes: .open, spinner: -1, time: 0.2, shadow: 0, metrics: true)
             // How many pieces of each part the rig drew.
             var counts: [Int: Int] = [:]
             for (_, _, _, part) in f.worldPts { counts[Int(part.rawValue), default: 0] += 1 }

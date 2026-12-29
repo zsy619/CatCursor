@@ -140,13 +140,42 @@ enum SystemPointerColor {
     }
 
     /// Puts the pointer's own colours back.
+    ///
+    /// The colours the user had chosen in the system's own settings pane are
+    /// put back when there are any. Writing the default black-and-white
+    /// instead would throw away a choice the user made themselves, and
+    /// there would be no way of getting it back.
     static func restoreSystemColors() {
         let d = domain as CFString
-        CFPreferencesSetValue(fillKey as CFString, Color.black.dictionary as CFDictionary, d, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-        CFPreferencesSetValue(outlineKey as CFString, Color.white.dictionary as CFDictionary, d, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-        CFPreferencesSetValue(customizedKey as CFString, kCFBooleanFalse as CFBoolean, d, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        let fill = snapshot?.fill ?? Color.black
+        let outline = snapshot?.outline ?? Color.white
+        CFPreferencesSetValue(fillKey as CFString, fill.dictionary as CFDictionary, d, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSetValue(outlineKey as CFString, outline.dictionary as CFDictionary, d, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSetValue(customizedKey as CFString, (snapshot == nil ? kCFBooleanFalse : kCFBooleanTrue) as CFBoolean, d, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         CFPreferencesSynchronize(d, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        snapshot = nil
         redraw()
+    }
+
+    /// The colours the pointer had before this application changed them.
+    ///
+    /// They are kept so that turning the application's own colours off puts
+    /// the user's own choice back, rather than the default arrow.
+    struct Snapshot {
+        var fill: Color
+        var outline: Color
+    }
+    private static var snapshot: Snapshot?
+
+    /// Remembers the colours the pointer has right now.
+    ///
+    /// This is called before the application writes its own colours, and
+    /// only the first time, so the original is remembered rather than the
+    /// application's own choice.
+    static func rememberCurrentColors() {
+        guard snapshot == nil else { return }
+        guard isCustomized else { return }
+        snapshot = Snapshot(fill: fill, outline: outline)
     }
 
     /// Asks the window server to redraw the pointer.

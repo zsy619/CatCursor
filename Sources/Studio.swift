@@ -89,28 +89,12 @@ struct ControlCenterView: View {
     let overlay: Overlay
     @ObservedObject var state: ControlCenterState
 
-    /// The pages of the control centre.
-    ///
-    /// Each one has an icon, because a source list without icons is harder
-    /// to scan than one with them, and Telegram's own menus use an icon
-    /// beside every entry.
-    private let pages: [(String, String, String)] = [
-        ("游乐场", "Playground", "cat"),
-        ("捏脸工坊", "Make Your Own", "wand.and.stars"),
-        ("骨骼与机制", "Mechanism", "point.3.connected.trianglepath.dotted"),
-        ("帧动画表", "Sprite Sheet", "square.grid.2x2"),
-    ]
-
     /// The focus ring, which is how the keyboard shows where it is.
     @FocusState private var focus: Int?
-    /// The number of pages in the source list.
-    private let pageCount = 4
-    /// The page the pointer is on, so the row can react to it.
-    @State private var hoverPage: Int?
 
     var body: some View {
         HStack(spacing: 0) {
-            sidebar
+            SidebarView(model: model, state: state, focus: $focus)
             Rectangle().fill(TG.separator).frame(width: 1)
             Group {
                 switch state.tab {
@@ -126,100 +110,6 @@ struct ControlCenterView: View {
         .preferredColorScheme(model.isDarkAppearance ? .dark : .light)
     }
 
-    /// The source list on the left.
-    ///
-    /// The header carries the current character, which is what the user
-    /// wants to see first, and the list below it carries the pages. The
-    /// selected page is filled with the accent, the way Telegram fills the
-    /// active entry in its own menus.
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Image(nsImage: Thumbs.image(model.current)).resizable()
-                    .frame(width: 36, height: 36)
-                    .clipShape(RoundedRectangle(cornerRadius: TG.radiusSmall, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("喵趣光标").font(.system(size: 14, weight: .semibold)).foregroundStyle(TG.text)
-                    Text(model.current.displayName).font(.system(size: 11)).foregroundStyle(TG.secondary).lineLimit(1)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
-            .padding(.bottom, 10)
-
-            // A hairline, the way Telegram separates the header of a list
-            // from the list itself.
-            Rectangle().fill(TG.separator).frame(height: 1)
-                .padding(.horizontal, 12)
-
-            VStack(spacing: 2) {
-                ForEach(pages.indices, id: \.self) { i in
-                    Button { state.tab = i } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: pages[i].2)
-                                .font(.system(size: 13))
-                                .frame(width: 18)
-                                .foregroundStyle(state.tab == i ? TG.onAccent : TG.secondary)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(pages[i].0).font(.system(size: 13, weight: state.tab == i ? .semibold : .regular))
-                                Text(pages[i].1).font(.system(size: 11))
-                                    .foregroundStyle(state.tab == i ? TG.onAccent.opacity(0.8) : TG.secondary)
-                            }
-                            .foregroundStyle(state.tab == i ? TG.onAccent : TG.text)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: 44)
-                        .background(
-                            RoundedRectangle(cornerRadius: TG.radius, style: .continuous)
-                                .fill(state.tab == i ? TG.accent : (hoverPage == i ? TG.bgOver : Color.clear))
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { hoverPage = $0 ? i : (hoverPage == i ? nil : hoverPage) }
-                    .focusEffect($focus, equals: i)
-                    .focused($focus, equals: i)
-                    .onTapGesture { focus = i }
-                    // The keyboard walks the list, and the page follows the
-                    // focus, the way Telegram's own menus behave.
-                    .onKeyPress(.upArrow) {
-                        let next = max(0, i - 1); focus = next; state.tab = next; return .handled
-                    }
-                    .onKeyPress(.downArrow) {
-                        let next = min(pageCount - 1, i + 1); focus = next; state.tab = next; return .handled
-                    }
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.top, 8)
-
-            Spacer(minLength: 0)
-
-            // The appearance lives at the foot of the list, because it is
-            // the one setting that applies to the whole application rather
-            // than to the pet.
-            VStack(spacing: 4) {
-                HStack(spacing: 8) {
-                    Image(systemName: "circle.lefthalf.filled")
-                        .font(.system(size: 12)).frame(width: 18).foregroundStyle(TG.secondary)
-                    Text("外观").font(.system(size: 12)).foregroundStyle(TG.secondary)
-                    Spacer(minLength: 0)
-                    Picker("", selection: $model.appearance) {
-                        ForEach(Model.Appearance.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }
-                    .labelsHidden()
-                    .controlSize(.mini)
-                    .tint(TG.accent)
-                }
-                .padding(.horizontal, 10)
-            }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 10)
-        }
-        .frame(width: 196)
-        .background(TG.bg)
-    }
 }
 
 /// Draws the focus ring, which is how a keyboard user knows where they are.
@@ -285,19 +175,32 @@ struct Flow: Layout {
 
 enum Thumbs {
     private static let lock = NSLock()
-    private static var cache: [String: NSImage] = [:]
-    /// Oldest keys first, so a full cache drops one thumbnail instead of all of them.
-    private static var order: [String] = []
+    /// Each thumbnail with the moment it was last asked for.
+    ///
+    /// The old order list was scanned and rebuilt on every hit, which is a
+    /// lot of array shuffling for a gallery that asks for 87 thumbnails in
+    /// one pass. The moment is recorded instead, and only a full cache
+    /// looks for the oldest entry.
+    private static var cache: [String: (image: NSImage, used: UInt64)] = [:]
+    private static var tick: UInt64 = 0
     private static let limit = 220
 
-    static func image(_ s: Style) -> NSImage {
-        let key = "\(s)"
+    static func image(_ s: Style) -> NSImage { cached(s, suffix: "", side: 72) }
+
+    /// A 26 pt icon for the status menu. The menu asks for one of these for
+    /// every character each time it opens; copying and resizing a thumbnail
+    /// each time was dozens of bitmap copies per open. They are cached in
+    /// their own slot so they do not share a size with the gallery icons.
+    static func menuImage(_ s: Style) -> NSImage { cached(s, suffix: "|menu26", side: 26) }
+
+    private static func cached(_ s: Style, suffix: String, side: CGFloat) -> NSImage {
+        let key = s.visualSignature + suffix
         lock.lock()
-        if let i = cache[key] { touch(key); lock.unlock(); return i }
+        if let e = cache[key] { tick += 1; cache[key] = (e.image, tick); lock.unlock(); return e.image }
         lock.unlock()
-        let rendered = Still.image(s, heading: -2.2, scale: 1.4, crop: FramingCheck.crop(s)).map { NSImage(cgImage: $0, size: NSSize(width: 72, height: 72)) } ?? NSImage()
+        let rendered = Still.image(s, heading: -2.2, scale: 1.4, crop: FramingCheck.crop(s)).map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) } ?? NSImage()
         lock.lock()
-        if let i = cache[key] { touch(key); lock.unlock(); return i }
+        if let e = cache[key] { tick += 1; cache[key] = (e.image, tick); lock.unlock(); return e.image }
         store(key, rendered)
         lock.unlock()
         return rendered
@@ -307,24 +210,18 @@ enum Thumbs {
     /// The emoji sticker uses AppKit drawing, so that one stays on the main thread.
     static func prewarm() {
         DispatchQueue.global(qos: .utility).async {
-            for s in Style.builtins where s.animal != .picture { _ = image(s) }
+            for s in Style.builtins where s.animal != .picture { _ = image(s); _ = menuImage(s) }
             DispatchQueue.main.async {
-                for s in Style.builtins where s.animal == .picture { _ = image(s) }
+                for s in Style.builtins where s.animal == .picture { _ = image(s); _ = menuImage(s) }
             }
         }
     }
 
-    private static func touch(_ key: String) {
-        if let i = order.firstIndex(of: key) { order.remove(at: i) }
-        order.append(key)
-    }
-
     private static func store(_ key: String, _ image: NSImage) {
-        cache[key] = image
-        touch(key)
-        while order.count > limit, let old = order.first {
-            order.removeFirst()
-            cache.removeValue(forKey: old)
+        tick += 1
+        cache[key] = (image, tick)
+        if cache.count > limit, let oldest = cache.min(by: { $0.value.used < $1.value.used })?.key {
+            cache.removeValue(forKey: oldest)
         }
     }
 }
@@ -630,6 +527,7 @@ struct PlaygroundTab: View {
                                     .frame(height: 32)
                                     .background(RoundedRectangle(cornerRadius: TG.radius).fill(TG.bgOver))
                             }.buttonStyle(.plain)
+                            .accessibilityLabel(a.label)
                         }
                     }
                 }
@@ -823,7 +721,7 @@ struct WorkshopTab: View {
         }
     }
 
-    /// The gallery. With 86 characters a single scrolling strip is unusable, so the
+    /// The gallery. With 87 characters a single scrolling strip is unusable, so the
     /// gallery is a searchable, grouped grid instead.
     private func gallery(gridHeight: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -909,7 +807,9 @@ struct WorkshopTab: View {
                                 .background(RoundedRectangle(cornerRadius: TG.radius).fill(s.id == model.selected ? TG.lightHover : (hoverTile == s.id ? TG.bgRipple : TG.bgOver)))
                                 .overlay(RoundedRectangle(cornerRadius: TG.radius).stroke(s.id == model.selected ? TG.accent : Color.clear, lineWidth: 1.5))
                                 .contentShape(Rectangle())
-                            }.buttonStyle(.plain).id(s.id)
+                            }.buttonStyle(.plain)
+                            .accessibilityLabel(s.displayName)
+                            .accessibilityAddTraits(s.id == model.selected ? .isSelected : [])
                                 .onHover { hoverTile = $0 ? s.id : (hoverTile == s.id ? nil : hoverTile) }
                                 .focused($gridFocus, equals: s.id)
                                 .focusEffect($gridFocus, equals: s.id)
@@ -1086,7 +986,11 @@ struct CursorSettings: View {
             HStack {
                 Text("系统指针大小").lineLimit(1)
                 Spacer(minLength: 8)
-                Text(String(format: "%.2f×", model.pointerSize))
+                // While the pet follows the system, the number shown is the
+                // system's own value, read fresh. It is a different value
+                // from the one the slider drives, so that reading it can
+                // never write anything back to the system.
+                Text(String(format: "%.2f×", model.followSystemPointer ? model.systemPointerSize : model.pointerSize))
                     .font(.system(size: 13, design: .monospaced))
                     .foregroundStyle(TG.link)
             }
@@ -1156,6 +1060,11 @@ struct CursorSettings: View {
             if let e = model.loginError { Text(e).font(.system(size: 13)).foregroundStyle(TG.danger) }
             Divider()
             TGNote("快捷键：⌃⌥⌘C 可全局快速暂停/恢复桌面宠物。")
+            Divider()
+            HStack {
+                Button("恢复默认设置") { model.resetToDefaults() }.buttonStyle(Pill())
+                Spacer()
+            }
         }.tgControls().frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -1183,6 +1092,9 @@ struct MechanismStageView: NSViewRepresentable {
         var last: CFTimeInterval = 0
         private var playingT: Float = 0
         private var lastAct: Act = .walk
+        private var lastFrameIdx = 0
+        private var wasPlaying = false
+        private var lastPublish: CFTimeInterval = 0
 
         override init(frame: NSRect) { super.init(frame: frame); addSubview(cat) }
         required init?(coder: NSCoder) { fatalError() }
@@ -1216,14 +1128,24 @@ struct MechanismStageView: NSViewRepresentable {
             if state.mechPlaying {
                 playingT = (playingT + Float(dt) * state.mechSpeed).truncatingRemainder(dividingBy: dur)
                 let frameIdx = Int((playingT / dur) * 24.0) % 24
-                if frameIdx != state.mechFrame {
+                lastFrameIdx = frameIdx
+                // the frame number is shown in the page around this view, but
+                // writing it on every tick makes SwiftUI redraw the whole page
+                // dozens of times a second. Fifteen updates a second is
+                // enough to read, and the frame that the pet is actually
+                // drawn at always comes from playingT, never from this.
+                let force = !wasPlaying
+                if frameIdx != state.mechFrame, force || l.timestamp - lastPublish > 0.066 {
+                    lastPublish = l.timestamp
                     DispatchQueue.main.async { self.state.mechFrame = frameIdx }
                 }
                 anim.seek(playingT)
             } else {
-                playingT = dur * Float(state.mechFrame) / 24.0
+                let idx = wasPlaying ? lastFrameIdx : state.mechFrame
+                playingT = dur * Float(idx) / 24.0
                 anim.seek(playingT)
             }
+            wasPlaying = state.mechPlaying
             cat.render(anim, model.current, bones: state.mechBones)
         }
     }
@@ -1322,6 +1244,8 @@ struct MechanismTab: View {
                                     .frame(maxWidth: .infinity).frame(height: 28)
                                     .background(RoundedRectangle(cornerRadius: TG.radius).fill(state.mechAct == a ? TG.accent : TG.bgOver))
                             }.buttonStyle(.plain)
+                            .accessibilityLabel(a.label)
+                            .accessibilityAddTraits(state.mechAct == a ? .isSelected : [])
                         }
                     }
                 }
@@ -1344,6 +1268,8 @@ struct MechanismTab: View {
                                     .frame(width: 44, height: 34)
                                     .background(RoundedRectangle(cornerRadius: TG.radius).fill(selected ? TG.accent : TG.bgOver))
                             }.buttonStyle(.plain)
+                            .accessibilityLabel("朝向 \(Int((item.1 * 180 / .pi).rounded())) 度")
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
                 }
@@ -1403,7 +1329,7 @@ struct SpriteSheetTab: View {
 
             if let notice = exportNotice {
                 HStack {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(TG.link)
                     Text(notice).font(.system(size: 12))
                     Spacer()
                 }.padding(.horizontal, 4)
@@ -1449,12 +1375,27 @@ struct SpriteSheetTab: View {
         .onChange(of: state.sheetHeading) { _, _ in regenerate() }
         .onChange(of: state.sheetBones) { _, _ in regenerate() }
         .onChange(of: model.selected) { _, _ in regenerate() }
-        .onChange(of: model.custom) { _, _ in regenerate() }
+        .onChange(of: model.custom) { _, _ in scheduleRegenerate() }
         .onDisappear { sheetWork?.cancel() }
     }
 
     private func sheetKey(_ style: Style) -> String {
-        "\(style)|\(state.sheetAct.rawValue)|\(state.sheetHeading)|\(state.sheetBones)"
+        "\(style.visualSignature)|\(state.sheetAct.rawValue)|\(state.sheetHeading)|\(state.sheetBones)"
+    }
+
+    /// Re-draws the sheet after the character has been edited, once the
+    /// edits have stopped.
+    ///
+    /// Dragging a slider changes the character on every tick, and each
+    /// change used to start another 24-frame render. Waiting a moment means
+    /// a drag pays for one render instead of dozens. The signature key also
+    /// means a rename, which changes nothing about how the character looks,
+    /// does not render anything at all.
+    private func scheduleRegenerate() {
+        sheetWork?.cancel()
+        let work = DispatchWorkItem { [self] in regenerate() }
+        sheetWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: work)
     }
 
     private func regenerate() {
@@ -1508,10 +1449,25 @@ struct SpriteSheetTab: View {
     }
 }
 
-/// Last sprite-sheet preview, so leaving the page and coming back does not redraw 24 frames.
+/// A few recent sprite-sheet previews, so switching actions, headings or
+/// characters back and forth does not redraw 24 frames every time.
 private enum SheetCache {
-    private static var key = ""
-    private static var images: [NSImage] = []
-    static func frames(for k: String) -> [NSImage]? { k == key && !images.isEmpty ? images : nil }
-    static func store(_ frames: [NSImage], for k: String) { key = k; images = frames }
+    private static var order: [String] = []
+    private static var store: [String: [NSImage]] = [:]
+    private static let limit = 4
+    static func frames(for k: String) -> [NSImage]? {
+        guard let f = store[k], !f.isEmpty else { return nil }
+        if let i = order.firstIndex(of: k) { order.remove(at: i) }
+        order.append(k)
+        return f
+    }
+    static func store(_ frames: [NSImage], for k: String) {
+        store[k] = frames
+        if let i = order.firstIndex(of: k) { order.remove(at: i) }
+        order.append(k)
+        while order.count > limit, let old = order.first {
+            order.removeFirst()
+            store.removeValue(forKey: old)
+        }
+    }
 }

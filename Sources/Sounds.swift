@@ -17,22 +17,27 @@ final class Sounds {
         }
     }
 
-    private let queue = DispatchQueue(label: "sounds", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "sounds", qos: .utility)
     private var players: [String: [AVAudioPlayer]] = [:]
+    /// The sounds every character uses. The per-character voices are loaded
+    /// on first use instead, because there are dozens of them and decoding
+    /// all of them at launch held tens of megabytes of audio in memory.
+    static let shared5 = ["tap", "tap2", "roll", "purr", "fall"]
 
     /// Loads the sounds before they are needed.
     ///
     /// The first time a sound plays, the file has to be read from the bundle
     /// and decoded, and that takes long enough to be heard as a delay on
-    /// the very first click. So the sounds are loaded when the app starts,
-    /// on a background queue, and by the time the pet reacts the player is
+    /// the very first click. So the sounds the pet starts with are loaded on
+    /// a background queue, and by the time the pet reacts the player is
     /// ready.
     ///
     /// A sound that cannot be loaded is simply left out: the pet still
     /// works, it just makes no noise.
-    static func preload() {
+    static func preload(_ voice: Animal? = nil) {
+        let wanted = shared5 + (voice.map { ["voice-\($0.rawValue)"] } ?? [])
         Sounds.shared.queue.async {
-            for n in Self.names { _ = Sounds.shared.start(n, 0) }
+            for n in wanted { _ = Sounds.shared.start(n, 0) }
         }
     }
 
@@ -44,10 +49,13 @@ final class Sounds {
     /// For the tests: loads and plays every sound silently, and returns the ones that failed.
     func broken() -> [String] { queue.sync { Self.names.filter { !start($0, 0) } } }
 
-    /// Bundled apps keep sounds in Resources/Sounds. A raw binary can still
-    /// find the project's Sounds folder beside the executable or in the working directory.
+    /// Bundled apps keep sounds in Resources/Sounds. A raw binary run during
+    /// development can still point at the project's Sounds folder, but only
+    /// when `CATCURSOR_DEV_SOUNDS` is set: falling back silently could hide
+    /// a sound that was left out of the bundle.
     private static func url(_ n: String) -> URL? {
         if let u = Bundle.main.url(forResource: n, withExtension: "wav", subdirectory: "Sounds") { return u }
+        guard ProcessInfo.processInfo.environment["CATCURSOR_DEV_SOUNDS"] != nil else { return nil }
         let name = "\(n).wav"
         let exe = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.deletingLastPathComponent()
         let candidates = [
@@ -63,9 +71,22 @@ final class Sounds {
             guard let u = Self.url(n) else { return false }
             players[n] = (0..<(n.hasPrefix("tap") ? 4 : 1)).compactMap { _ in try? AVAudioPlayer(contentsOf: u) }
         }
-        guard let l = players[n], let p = l.first(where: { !$0.isPlaying }) ?? l.first else { return false }
-        if p.isPlaying { if l.count == 1, p.currentTime < 0.45 { return true }; p.currentTime = 0 }
-        p.volume = volume
-        return p.play()
+        guard let l = players[n] else { return false }
+        // Take a free player if there is one. When every player is busy the
+        // sound is dropped rather than cutting off one that is still going:
+        // a repeated tap should not click or restart mid-sound. A sound with
+        // a single player (the voices) restarts only once it has been
+        // playing long enough that it reads as a new action.
+        if let p = l.first(where: { !$0.isPlaying }) {
+            p.volume = volume
+            return p.play()
+        }
+        if l.count == 1, let p = l.first {
+            if p.currentTime < 0.45 { return true }
+            p.currentTime = 0
+            p.volume = volume
+            return p.play()
+        }
+        return true
     }
 }
