@@ -71,12 +71,16 @@ final class Model: ObservableObject {
 
     /// The pointer's fill colour: the colour the arrow is drawn in.
     @Published var pointerFill: String { didSet {
-        guard pointerFill != oldValue, ready else { return }
+        guard pointerFill != oldValue else { return }
+        d.set(pointerFill, forKey: "pointerFill")
+        guard ready, customizePointer else { return }
         applyPointerColors()
     } }
     /// The pointer's outline colour: the colour drawn around the arrow.
     @Published var pointerOutline: String { didSet {
-        guard pointerOutline != oldValue, ready else { return }
+        guard pointerOutline != oldValue else { return }
+        d.set(pointerOutline, forKey: "pointerOutline")
+        guard ready, customizePointer else { return }
         applyPointerColors()
     } }
     /// Whether the pointer has been given colours of its own.
@@ -85,7 +89,14 @@ final class Model: ObservableObject {
     @Published var customizePointer: Bool { didSet {
         d.set(customizePointer, forKey: "customizePointer")
         guard ready else { return }
-        applyPointerColors()
+        if customizePointer && !oldValue {
+            saveOriginalSystemColorsIfNeeded()
+            applyPointerColors()
+        } else if !customizePointer && oldValue {
+            restoreOriginalSystemColors()
+        } else {
+            applyPointerColors()
+        }
     } }
     /// The mouse's tracking speed, from 0 (slowest) to 10 (fastest).
     @Published var pointerSpeed: Double { didSet {
@@ -118,16 +129,45 @@ final class Model: ObservableObject {
     /// The system keeps the pointer's colours in three preferences and
     /// redraws the pointer when they change, so that is what happens here.
     func applyPointerColors() {
-        guard customizePointer else {
-            SystemPointerColor.restoreSystemColors()
-            return
-        }
-        // The colours the pointer had before are remembered first, so that
-        // turning this off puts the user's own choice back.
-        SystemPointerColor.rememberCurrentColors()
+        guard customizePointer else { return }
         let fill = SystemPointerColor.Color(hex: pointerFill) ?? .black
         let outline = SystemPointerColor.Color(hex: pointerOutline) ?? .white
         SystemPointerColor.apply(fill: fill, outline: outline)
+    }
+
+    /// Remembers the system's own colours the first time custom colours are
+    /// switched on, so turning the switch back off restores them across launches.
+    private func saveOriginalSystemColorsIfNeeded() {
+        guard !d.bool(forKey: "pointerSnapshotSaved") else { return }
+        let wasCustom = SystemPointerColor.isCustomized
+        let fill = wasCustom ? SystemPointerColor.fill : .black
+        let outline = wasCustom ? SystemPointerColor.outline : .white
+        d.set(wasCustom, forKey: "pointerWasCustomizedBefore")
+        d.set(fill.hex, forKey: "pointerOriginalFill")
+        d.set(outline.hex, forKey: "pointerOriginalOutline")
+        d.set(true, forKey: "pointerSnapshotSaved")
+    }
+
+    /// Puts back the system's own colours that were saved before custom colours were enabled.
+    private func restoreOriginalSystemColors() {
+        guard d.bool(forKey: "pointerSnapshotSaved") else {
+            SystemPointerColor.restoreSystemColors()
+            return
+        }
+        let wasCustom = d.bool(forKey: "pointerWasCustomizedBefore")
+        if wasCustom,
+           let fh = d.string(forKey: "pointerOriginalFill"),
+           let oh = d.string(forKey: "pointerOriginalOutline"),
+           let fill = SystemPointerColor.Color(hex: fh),
+           let outline = SystemPointerColor.Color(hex: oh) {
+            SystemPointerColor.apply(fill: fill, outline: outline)
+        } else {
+            SystemPointerColor.restoreSystemColors()
+        }
+        d.removeObject(forKey: "pointerSnapshotSaved")
+        d.removeObject(forKey: "pointerWasCustomizedBefore")
+        d.removeObject(forKey: "pointerOriginalFill")
+        d.removeObject(forKey: "pointerOriginalOutline")
     }
 
     @Published var loginError: String?
@@ -199,7 +239,7 @@ final class Model: ObservableObject {
             "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true,
             "sounds": true, "soundVolume": 0.5, "showBones": false, "windowPerching": true,
             "followSystemPointer": false, "appearance": "light",
-            "customizePointer": false, "pointerFill": "000000", "pointerOutline": "FFFFFF",
+            "customizePointer": false,
             "customizePointerSpeed": false, "pointerSpeed": 10,
             "settingsVersion": 1
         ])
@@ -217,9 +257,10 @@ final class Model: ObservableObject {
         appearance = Appearance(rawValue: d.string(forKey: "appearance") ?? "") ?? .light
         // The pointer's colours are read from the system, so that the
         // interface shows what the pointer actually is even when the user
-        // changed it in the system's own settings.
-        pointerFill = SystemPointerColor.fill.hex
-        pointerOutline = SystemPointerColor.outline.hex
+        // changed it in the system's own settings, unless this application
+        // has saved its own custom colours.
+        pointerFill = d.string(forKey: "pointerFill") ?? SystemPointerColor.fill.hex
+        pointerOutline = d.string(forKey: "pointerOutline") ?? SystemPointerColor.outline.hex
         customizePointer = d.bool(forKey: "customizePointer")
         // The tracking speed is read from the system, so the slider starts
         // where the system already is.
@@ -330,6 +371,8 @@ final class Model: ObservableObject {
     /// system" first, which also puts the system's own values back.
     func resetToDefaults() {
         if customizePointer { customizePointer = false }
+        d.removeObject(forKey: "pointerFill")
+        d.removeObject(forKey: "pointerOutline")
         if customizePointerSpeed { customizePointerSpeed = false }
         selected = "midnight"; enabled = true; size = 72; opacity = 1
         hidePointer = true; showDot = true; hideTyping = true; naps = true

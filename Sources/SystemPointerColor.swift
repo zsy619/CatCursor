@@ -178,14 +178,27 @@ enum SystemPointerColor {
         snapshot = Snapshot(fill: fill, outline: outline)
     }
 
-    /// Asks the window server to redraw the pointer.
+    /// The system notification that tells every running process to rebuild
+    /// the cursor images from the accessibility preferences.
+    private static let statusNotification = "AXInterfaceCursorStatusDidChangeNotification"
+
+    /// Asks the window server and every running application to redraw the pointer.
     ///
-    /// The pointer's image is cached, so a change to its colours does not
-    /// reach the screen until the pointer is rebuilt. Hiding and showing it
-    /// is the way the system's own settings pane does it.
+    /// The pointer's image is cached in each process by AccessibilityFoundation,
+    /// which observes `AXInterfaceCursorStatusDidChangeNotification` on the
+    /// distributed notification center. Posting that notification only to
+    /// `NotificationCenter.default` stays inside this process, so every other
+    /// application keeps the old black-and-white cursors and the pointer
+    /// reverts as soon as it leaves this application's window. Hiding and
+    /// showing the pointer is kept as a local redraw fallback.
     private static func redraw() {
-        NotificationCenter.default.post(name: Notification.Name("AXInterfaceCursorStatusDidChangeNotification"), object: nil)
-        DistributedNotificationCenter.default().post(name: Notification.Name("com.apple.universalaccess.cursorColorDidChange"), object: nil)
+        let name = statusNotification as CFString
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDistributedCenter(),
+            CFNotificationName(name),
+            nil, nil, true)
+        DistributedNotificationCenter.default().post(
+            name: Notification.Name(statusNotification), object: nil)
         CGDisplayHideCursor(CGMainDisplayID())
         usleep(120_000)
         CGDisplayShowCursor(CGMainDisplayID())

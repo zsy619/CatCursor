@@ -1,4 +1,5 @@
 import AppKit
+import CoreFoundation
 
 /// Checks that the pointer's colours really reach the screen.
 ///
@@ -11,11 +12,48 @@ import AppKit
 /// then looks for that colour in the pointer's own image. A colour that only
 /// reached the preferences but not the screen would pass a check that read
 /// the preferences, and fail this one.
+///
+/// It also runs a separate witness process that listens for the distributed
+/// `AXInterfaceCursorStatusDidChangeNotification`. AccessibilityFoundation in
+/// every running process observes that notification to rebuild its cached
+/// cursor images; without it, other applications keep the old pointer and the
+/// cursor reverts as soon as it leaves this app's window.
 enum PointerColorCheck {
     /// The colour used for the check. It is deliberately unlike any colour
     /// the system uses, so that finding it in the pointer proves it was the
     /// check that put it there.
     static let probe = SystemPointerColor.Color(red: 1, green: 0, blue: 0, alpha: 1)
+
+    /// The system notification that tells other running processes to rebuild
+    /// their cached cursor images.
+    private static let statusNotification = "AXInterfaceCursorStatusDidChangeNotification"
+
+    /// Waits in a separate process for the distributed cursor-status notification.
+    ///
+    /// Run as `--cursornotifwitness`.
+    static func witness() -> Bool {
+        let box = UnsafeMutablePointer<Bool>.allocate(capacity: 1)
+        box.initialize(to: false)
+        defer { box.deallocate() }
+        let callback: CFNotificationCallback = { _, observer, _, _, _ in
+            observer?.assumingMemoryBound(to: Bool.self).pointee = true
+        }
+        let center = CFNotificationCenterGetDistributedCenter()
+        let name = CFNotificationName(statusNotification as CFString)
+        CFNotificationCenterAddObserver(center, box, callback, name.rawValue, nil, .deliverImmediately)
+        print("READY")
+        fflush(stdout)
+        let deadline = Date().addingTimeInterval(4.0)
+        while !box.pointee && Date() < deadline {
+            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05))
+        }
+        CFNotificationCenterRemoveObserver(center, box, name, nil)
+        if box.pointee {
+            print("NOTIFIED")
+            fflush(stdout)
+        }
+        return box.pointee
+    }
 
     /// The colours in the pointer's own image, with their pixel counts.
     static func pointerColours() -> [(r: Int, g: Int, b: Int, count: Int)] {
@@ -80,13 +118,50 @@ enum PointerColorCheck {
             ok = false
         }
 
-        // Now the probe colour.
+        // Now the probe colour. A separate witness process listens for the
+        // distributed notification that makes other running applications
+        // rebuild their cursors too.
+        let witness = Process()
+        witness.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+        witness.arguments = ["--cursornotifwitness"]
+        let pipe = Pipe()
+        witness.standardOutput = pipe
+        var witnessReady = false
+        var witnessNotified = false
+        var witnessStarted = false
+        do {
+            try witness.run()
+            witnessStarted = true
+            // Wait for the witness to announce that its observer is registered.
+            var readyBuf = Data()
+            let deadline = Date().addingTimeInterval(2.0)
+            while !witnessReady && Date() < deadline {
+                let chunk = pipe.fileHandleForReading.availableData
+                if chunk.isEmpty { break }
+                readyBuf.append(chunk)
+                if readyBuf.contains(UInt8(ascii: "\n")) { witnessReady = true }
+            }
+        } catch {
+            print("FAIL pointer colour: could not start the cursor notification witness: \(error)")
+            ok = false
+        }
+
         SystemPointerColor.apply(fill: probe, outline: .white)
         let after = waitFor(probe)
         let hasProbe = contains(probe, in: after)
         if !hasProbe {
             print("FAIL pointer colour: the colour was written but the pointer was not redrawn with it")
             for c in after.prefix(6) { print(String(format: "    #%02X%02X%02X  %d px", c.r, c.g, c.b, c.count)) }
+            ok = false
+        }
+
+        if witnessStarted {
+            witness.waitUntilExit()
+            let rest = pipe.fileHandleForReading.readDataToEndOfFile()
+            if let s = String(data: rest, encoding: .utf8), s.contains("NOTIFIED") { witnessNotified = true }
+        }
+        if !witnessReady || !witnessNotified || witness.terminationStatus != 0 {
+            print("FAIL pointer colour: other applications were not notified to rebuild their cursors")
             ok = false
         }
 

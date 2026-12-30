@@ -59,6 +59,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         // frames of the pet do not have to share the GPU with 87 renders.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { Thumbs.prewarm() }
         if CommandLine.arguments.contains("--selftest") { SelfTest.run(overlay, model); return }
+        if model.customizePointer { model.applyPointerColors() }
         if model.enabled { overlay.start() }
         let login = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         if !login, !CommandLine.arguments.contains("--background") { openStudio() }
@@ -234,6 +235,7 @@ if args.contains("--air") { exit(AirCheck.check() ? 0 : 1) }
 if args.contains("--uicheck") { exit(UICheck.run() ? 0 : 1) }
 if args.contains("--uicolors") { exit(UIColorCheck.run() ? 0 : 1) }
 if args.contains("--pointercolor") { exit(PointerColorCheck.run() ? 0 : 1) }
+if args.contains("--cursornotifwitness") { exit(PointerColorCheck.witness() ? 0 : 1) }
 if args.contains("--pointerspeed") { exit(PointerSpeedCheck.run() ? 0 : 1) }
 if args.contains("--cursorimage") { exit(CursorImageProbe.run() ? 0 : 1) }
 if let i = args.firstIndex(of: "--bench"), args.count > i + 1 {
