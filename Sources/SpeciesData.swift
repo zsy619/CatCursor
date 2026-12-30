@@ -230,6 +230,16 @@ enum SpeciesData {
                                       headSize: 0.92, tail: .classic, tailLen: 1.55, pattern: .solid,
                                       group: .invert))
 
+        // MARK: Zodiac
+        add("dragon", SpeciesProfile(aspect: .quadruped, head: .wedge, ears: .pointy, muzzle: .long,
+                                     legs: .plantigrade, gait: .trot, extras: [.horns, .mane, .whiskers, .ridges],
+                                     neck: 1.35, legLen: 1.1, bodyLen: 1.5, girth: 1.08, headSize: 1.06,
+                                     tail: .classic, tailLen: 1.8, pattern: .scales, group: .zodiac))
+        add("monkey", SpeciesProfile(aspect: .quadruped, head: .round, ears: .round, muzzle: .blunt,
+                                     legs: .plantigrade, gait: .walk, neck: 0.95, legLen: 0.98,
+                                     bodyLen: 1.02, girth: 0.98, headSize: 1.08, tail: .classic, tailLen: 1.45,
+                                     pattern: .solid, group: .zodiac))
+
         return p
     }()
 }

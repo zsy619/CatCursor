@@ -47,6 +47,19 @@ enum PointerColorCheck {
         return colours.contains { $0.r == target.0 && $0.g == target.1 && $0.b == target.2 && $0.count > 40 }
     }
 
+    /// Waits until the pointer's image shows the colour, or the time runs
+    /// out. The window server redraws the pointer on its own schedule, so a
+    /// single fixed wait was not always enough when the machine was busy.
+    static func waitFor(_ colour: SystemPointerColor.Color, timeout: TimeInterval = 1.5) -> [(r: Int, g: Int, b: Int, count: Int)] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var cols = pointerColours()
+        while !contains(colour, in: cols), Date() < deadline {
+            usleep(100_000)
+            cols = pointerColours()
+        }
+        return cols
+    }
+
     /// Runs the check.
     ///
     /// The system's own colours are remembered and put back at the end, so
@@ -60,8 +73,7 @@ enum PointerColorCheck {
         var ok = true
         // The pointer starts as the system draws it: black on white.
         SystemPointerColor.apply(fill: .black, outline: .white)
-        usleep(250_000)
-        let before = pointerColours()
+        let before = waitFor(.black)
         let hadBlack = contains(.black, in: before)
         if !hadBlack {
             print("FAIL pointer colour: the pointer's own image does not contain the black it was given")
@@ -70,8 +82,7 @@ enum PointerColorCheck {
 
         // Now the probe colour.
         SystemPointerColor.apply(fill: probe, outline: .white)
-        usleep(250_000)
-        let after = pointerColours()
+        let after = waitFor(probe)
         let hasProbe = contains(probe, in: after)
         if !hasProbe {
             print("FAIL pointer colour: the colour was written but the pointer was not redrawn with it")
@@ -85,8 +96,7 @@ enum PointerColorCheck {
         } else {
             SystemPointerColor.restoreSystemColors()
         }
-        usleep(250_000)
-        let restored = pointerColours()
+        let restored = waitFor(wasCustomized ? originalFill : .black)
         let restoredRight = wasCustomized
             ? contains(originalFill, in: restored)
             : contains(.black, in: restored)

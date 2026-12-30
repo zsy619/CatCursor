@@ -15,14 +15,14 @@ final class Model: ObservableObject {
     @Published var custom: [Style] = [] { didSet { scheduleSave(); refreshCurrent() } }
     @Published var selected: String { didSet { d.set(selected, forKey: "selected"); refreshCurrent(); changed() } }
     @Published var enabled: Bool { didSet { d.set(enabled, forKey: "enabled"); onToggle?(enabled) } }
-    @Published var size: Double { didSet { d.set(size, forKey: "size") } }
-    @Published var opacity: Double { didSet { d.set(opacity, forKey: "opacity") } }
+    @Published var size: Double { didSet { persist("size", size) } }
+    @Published var opacity: Double { didSet { persist("opacity", opacity) } }
     @Published var hidePointer: Bool { didSet { d.set(hidePointer, forKey: "hidePointer") } }
     @Published var showDot: Bool { didSet { d.set(showDot, forKey: "showDot") } }
     @Published var hideTyping: Bool { didSet { d.set(hideTyping, forKey: "hideTyping") } }
     @Published var naps: Bool { didSet { d.set(naps, forKey: "naps") } }
     @Published var sounds: Bool { didSet { d.set(sounds, forKey: "sounds") } }
-    @Published var soundVolume: Double { didSet { d.set(soundVolume, forKey: "soundVolume") } }
+    @Published var soundVolume: Double { didSet { persist("soundVolume", soundVolume) } }
     @Published var showBones: Bool { didSet { d.set(showBones, forKey: "showBones") } }
     @Published var windowPerching: Bool { didSet { d.set(windowPerching, forKey: "windowPerching") } }
     /// The size of the real system pointer, as a multiplier of the standard arrow.
@@ -89,7 +89,7 @@ final class Model: ObservableObject {
     } }
     /// The mouse's tracking speed, from 0 (slowest) to 10 (fastest).
     @Published var pointerSpeed: Double { didSet {
-        d.set(pointerSpeed, forKey: "pointerSpeed")
+        persist("pointerSpeed", pointerSpeed)
         guard ready, customizePointerSpeed else { return }
         SystemPointerSpeed.apply(pointerSpeed)
     } }
@@ -186,6 +186,9 @@ final class Model: ObservableObject {
     private var saving: DispatchWorkItem?
 
     init() {
+        // A change deferred from a previous instance (for example one made just
+        // before a second instance is created in a test) is written first.
+        Model.flushPendingDefaults()
         // The schema version of the saved settings. This is where a one-time
         // upgrade would look when a default changes meaning between releases;
         // a saved value left over from an older version would otherwise keep
@@ -291,6 +294,36 @@ final class Model: ObservableObject {
         catch { NSAlert(error: error).runModal() }
     }
 
+    /// Writes the custom characters to a JSON file the user picks.
+    func exportCharacters() {
+        let p = NSSavePanel(); p.allowedContentTypes = [.json]
+        p.nameFieldStringValue = "CatCursor-characters.json"
+        p.title = "导出自定义角色"
+        guard p.runModal() == .OK, let url = p.url else { return }
+        do { try JSONEncoder().encode(custom).write(to: url, options: .atomic) }
+        catch { NSAlert(error: error).runModal() }
+    }
+
+    /// Reads characters from a JSON file the user picks and adds them to the
+    /// custom list. A character that duplicates a built-in or an existing one
+    /// gets a new id so it can be edited without touching the original.
+    func importCharacters() {
+        let p = NSOpenPanel(); p.allowedContentTypes = [.json]; p.allowsMultipleSelection = false
+        p.title = "导入角色"
+        guard p.runModal() == .OK, let url = p.url else { return }
+        do {
+            let list = try JSONDecoder().decode([Style].self, from: Data(contentsOf: url))
+            for var s in list {
+                if s.isBuiltin || custom.contains(where: { $0.id == s.id }) {
+                    s.id = UUID().uuidString
+                    s.name += " 导入"
+                }
+                custom.append(s)
+            }
+            if let last = custom.last { selected = last.id }
+        } catch { NSAlert(error: error).runModal() }
+    }
+
     /// Puts every user-facing setting back to its default value.
     ///
     /// The pointer colours and speed are switched back to "follow the
@@ -322,6 +355,30 @@ final class Model: ObservableObject {
         saving?.cancel(); let w = DispatchWorkItem { [weak self] in self?.save() }; saving = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
     }
+    /// Writes a continuous setting to the defaults, coalescing rapid changes.
+    ///
+    /// Dragging a slider fires on every tick, and writing to the defaults
+    /// daemon each time is a lot of IPC for values that are changing anyway.
+    /// The last value is written shortly after the drag stops, and again on
+    /// quit.
+    private static var pendingDefaults: [String: Any] = [:]
+    private static var pendingFlush: DispatchWorkItem?
+    private static var pendingTarget: UserDefaults?
+    private func persist(_ key: String, _ value: Any) {
+        Model.pendingTarget = d
+        Model.pendingDefaults[key] = value
+        Model.pendingFlush?.cancel()
+        let w = DispatchWorkItem { Model.flushPendingDefaults() }
+        Model.pendingFlush = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: w)
+    }
+    static func flushPendingDefaults() {
+        pendingFlush?.cancel(); pendingFlush = nil
+        guard let target = pendingTarget, !pendingDefaults.isEmpty else { return }
+        for (k, v) in pendingDefaults { target.set(v, forKey: k) }
+        pendingDefaults.removeAll()
+    }
+
     /// Writes the custom characters to disk.
     ///
     /// A copy of the previous file is kept first, so a write that goes wrong
@@ -330,6 +387,7 @@ final class Model: ObservableObject {
     /// file is kept exactly as it is rather than being replaced by an empty
     /// list.
     func save() {
+        Model.flushPendingDefaults()
         if stylesUnreadable { return }
         guard let x = try? JSONEncoder().encode(custom) else { return }
         if FileManager.default.fileExists(atPath: file.path) {

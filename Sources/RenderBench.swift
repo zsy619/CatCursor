@@ -66,4 +66,38 @@ enum RenderBench {
         print(String(format: "PASS every character draws inside a frame (%.1f ms)", budget))
         return true
     }
+
+    /// Measures the live path separately from the offscreen still path.
+    ///
+    /// `run` above renders to an image with a synchronous GPU wait and a
+    /// readback, which overstates what a live frame costs. This one times the
+    /// geometry build on its own and reports it beside the offscreen figure,
+    /// so a change can be judged against the right number.
+    static func live(_ frames: Int) -> Bool {
+        guard Renderer.shared.isAvailable else {
+            print("FAIL Metal is not available on this Mac, so nothing can be drawn")
+            return false
+        }
+        let n = max(10, frames)
+        let s = Style.builtins[0]
+        let a = Animator()
+        AnimMeasure.configure(a, s)
+        a.play(.walk, restart: true); a.seek(0.2)
+        // Geometry build only (what the CPU does before handing anything to the GPU).
+        var primTotal = 0
+        let t0 = CFAbsoluteTimeGetCurrent()
+        for _ in 0..<n {
+            let rig = buildRig(a.pose, style: s, heading: -2.3, eyes: .open, spinner: -1, time: 0.2)
+            primTotal += rig.prims.count
+        }
+        let geom = (CFAbsoluteTimeGetCurrent() - t0) / Double(n) * 1000
+        _ = Still.image(s, act: .walk, t: 0.2, heading: -2.3, scale: 1, shadow: 1)
+        let t1 = CFAbsoluteTimeGetCurrent()
+        for _ in 0..<n { _ = Still.image(s, act: .walk, t: 0.2, heading: -2.3, scale: 1, shadow: 1) }
+        let still = (CFAbsoluteTimeGetCurrent() - t1) / Double(n) * 1000
+        print(String(format: "live bench (%@, %d frames, %d prims): geometry %.3f ms/frame, offscreen draw %.3f ms/frame", s.id, n, primTotal / n, geom, still))
+        let ok = still <= 16.6
+        print(ok ? "PASS live frame fits in 16.6 ms" : String(format: "FAIL offscreen draw %.3f ms is over 16.6 ms", still))
+        return ok
+    }
 }

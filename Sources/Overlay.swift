@@ -463,8 +463,11 @@ final class Overlay: NSObject {
         // is asleep. A 120 Hz display gains nothing here because nothing the
         // pet does is fast enough to need it, and the extra frames cost power.
         let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
-        let want: Float = lowPower ? 30 : ((follower.anim.act == .sleep && follower.idle > 25) ? 15 : (quiet ? 30 : 60))
+        // When the system is asked to reduce motion, the pet settles for a
+        // slower cadence instead of keeping the screen busy.
+        let want: Float = reduceMotion ? (quiet ? 15 : 30) : (lowPower ? 30 : ((follower.anim.act == .sleep && follower.idle > 25) ? 15 : (quiet ? 30 : 60)))
         if l.preferredFrameRateRange.preferred != want {
             l.preferredFrameRateRange = CAFrameRateRange(minimum: want, maximum: want, preferred: want)
         }

@@ -21,6 +21,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     /// make the only real instance quit itself.
     private var instanceLock: Int32 = -1
     private let iconQueue = DispatchQueue(label: "local.catcursor.icons", qos: .utility)
+    private var iconsReady = false
 
     func applicationDidFinishLaunching(_ n: Notification) {
         // A previous run that was killed outright never put the pointer back,
@@ -54,7 +55,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         // The sounds are loaded in the background, so the very first click
         // does not have to wait for a file to be decoded.
         Sounds.preload(model.current.animal)
-        Thumbs.prewarm()
+        // Warming the gallery thumbnails waits a moment so the very first
+        // frames of the pet do not have to share the GPU with 87 renders.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { Thumbs.prewarm() }
         if CommandLine.arguments.contains("--selftest") { SelfTest.run(overlay, model); return }
         if model.enabled { overlay.start() }
         let login = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
@@ -96,7 +99,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
                 }
             }
         }
-        iconWork = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: w)
+        iconWork = w
+        // The very first icon is drawn at once, so the menu bar does not show
+        // an empty space for the first tenth of a second. Later changes are
+        // coalesced, because dragging a slider fires them on every tick.
+        if !iconsReady {
+            iconsReady = true
+            DispatchQueue.main.async(execute: w)
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: w)
+        }
     }
 
     func menuNeedsUpdate(_ m: NSMenu) {
@@ -133,6 +145,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
             }
         }
         styles.submenu = sub; m.addItem(styles)
+        add("导出角色…", #selector(exportCharacters))
+        add("导入角色…", #selector(importCharacters))
 
         // Pet size submenu (S / M / L)
         let sizeMenu = NSMenuItem(title: "宠物大小", action: nil, keyEquivalent: ""), sizeSub = NSMenu()
@@ -159,6 +173,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     @objc func toggleBones() { model.showBones.toggle() }
     @objc func togglePerch() { model.windowPerching.toggle() }
     @objc func pick(_ i: NSMenuItem) { if let s = i.representedObject as? String { model.selected = s } }
+    @objc func exportCharacters() { model.exportCharacters() }
+    @objc func importCharacters() { model.importCharacters() }
     @objc func pickSize(_ i: NSMenuItem) { if let v = i.representedObject as? Double { model.size = v } }
     @objc func yarn() { overlay.yarn.present ? overlay.yarn.remove() : overlay.yarn.toss(from: NSEvent.mouseLocation) }
     @objc func quit() { NSApp.terminate(nil) }
@@ -222,6 +238,9 @@ if args.contains("--pointerspeed") { exit(PointerSpeedCheck.run() ? 0 : 1) }
 if args.contains("--cursorimage") { exit(CursorImageProbe.run() ? 0 : 1) }
 if let i = args.firstIndex(of: "--bench"), args.count > i + 1 {
     exit(RenderBench.run(Int(args[i + 1]) ?? 40) ? 0 : 1)
+}
+if let i = args.firstIndex(of: "--bench-live"), args.count > i + 1 {
+    exit(RenderBench.live(Int(args[i + 1]) ?? 60) ? 0 : 1)
 }
 // Captures the desktop pet's own overlay window, so the way it really looks
 // on the screen can be looked at rather than guessed at.

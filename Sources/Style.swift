@@ -14,6 +14,9 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
     case duck, swan, peacock, parrot, flamingo, crow, eagle, toucan, ostrich, kiwi, swallow
     case koi, piranha, seahorse, anglerfish
     case octopus, jellyfish, spider, scorpion, butterfly, ant, lobster
+    // The zodiac pair that had no species yet. Appended at the end like the
+    // catalogue species above so the existing species codes never move.
+    case dragon, monkey
     var id: String { rawValue }
     /// The species code the shader reads: the animal's position in the list.
     ///
@@ -204,12 +207,17 @@ struct Style: Codable, Identifiable, Equatable {
     var imageFile: String? = nil
     var tailKind: TailKind = .auto
     var crest: Crest = .auto
+    /// The group this character is shown in, when it differs from its species'.
+    /// The twelve zodiac presets are built from species that already exist,
+    /// but they are shown together under their own heading; a custom copy of
+    /// one still goes to the custom group.
+    var groupOverride: AnimalGroup? = nil
 
     var resolvedTail: TailKind { tailKind == .auto ? animal.defaultTail : tailKind }
     var resolvedCrest: Crest { crest == .auto ? animal.defaultCrest : crest }
     /// The group this character belongs to, used by the menu and the gallery.
     /// A character the user made themselves sits in its own group.
-    var group: AnimalGroup { isBuiltin ? animal.group : .custom }
+    var group: AnimalGroup { isBuiltin ? (groupOverride ?? animal.group) : .custom }
 
 
     static let zhNames: [String: String] = [
@@ -299,6 +307,18 @@ struct Style: Codable, Identifiable, Equatable {
         "butterfly": "蝴蝶",
         "ant": "蚂蚁",
         "lobster": "龙虾",
+        "zodiac-rat": "子鼠",
+        "zodiac-ox": "丑牛",
+        "zodiac-tiger": "寅虎",
+        "zodiac-rabbit": "卯兔",
+        "zodiac-dragon": "辰龙",
+        "zodiac-snake": "巳蛇",
+        "zodiac-horse": "午马",
+        "zodiac-goat": "未羊",
+        "zodiac-monkey": "申猴",
+        "zodiac-rooster": "酉鸡",
+        "zodiac-dog": "戌狗",
+        "zodiac-pig": "亥猪",
     ]
 
     /// The built-in characters, indexed by id.
@@ -415,6 +435,19 @@ struct Style: Codable, Identifiable, Equatable {
         Style(id: "butterfly", name: "Butterfly", animal: .butterfly, pattern: .spots, fur: "E85A8A", fur2: "E8A83A", eye: "1A1414", pupil: "0A0808", pupilSize: 0.84, eyeSize: 1.12, outline: "FFF8F0", inner: "F0D060", nose: false, accent: "3A2A6A", accessoryColor: "3A2A6A", chub: 0.82, head: 0.88, ears: 0.5, tail: 1.0, fluff: 1.0, word: "FLUTTER!"),
         Style(id: "ant", name: "Ant", animal: .ant, pattern: .solid, fur: "5A4038", fur2: "2E201C", eye: "1A1414", pupil: "0A0808", pupilSize: 0.86, eyeSize: 1.08, outline: "F0E8E0", inner: "C06048", nose: false, accent: "8A3A2A", accessoryColor: "8A3A2A", chub: 0.78, head: 0.86, ears: 0.5, tail: 0.85, fluff: 1.0, word: "SCRATCH!"),
         Style(id: "lobster", name: "Lobster", animal: .lobster, pattern: .solid, fur: "D8502E", fur2: "8A2418", eye: "1A1414", pupil: "0A0808", pupilSize: 0.82, eyeSize: 1.06, outline: "FFF0E4", inner: "E86A3A", nose: false, accent: "B03A20", accessoryColor: "8A2014", chub: 1.02, head: 1.02, ears: 0.5, tail: 1.05, fluff: 1.0, word: "CLICK!"),
+        // 十二生肖 · Chinese Zodiac (twelve characters shown under their own group)
+        Style(id: "zodiac-rat", name: "Rat", animal: .mouse, pattern: .solid, fur: "B0A8A8", fur2: "6E6666", eye: "1A1414", pupil: "0A0808", pupilSize: 0.9, eyeSize: 1.1, outline: "F8F4F8", inner: "E8B8C0", nose: false, accent: "D0A040", accessoryColor: "C8342A", chub: 0.9, head: 1.04, ears: 1.5, tail: 1.2, fluff: 1.0, word: "SQUEAK!", groupOverride: .zodiac),
+        Style(id: "zodiac-ox", name: "Ox", animal: .cow, pattern: .solid, fur: "8A5A38", fur2: "4A2C18", eye: "2A1C10", pupil: "120C06", pupilSize: 0.82, eyeSize: 1.02, outline: "F4E6D2", inner: "D8A48C", nose: false, accent: "C8342A", accessoryColor: "C8342A", chub: 1.26, head: 1.05, ears: 0.95, tail: 1.0, fluff: 1.0, word: "MOO!", groupOverride: .zodiac),
+        Style(id: "zodiac-tiger", name: "Tiger", animal: .tiger, pattern: .tabby, fur: "F09A30", fur2: "2A1C10", eye: "E8C84A", pupil: "140C06", pupilSize: 0.78, eyeSize: 1.04, outline: "FFF4DC", inner: "F0C88A", nose: false, accent: "2A1C10", accessoryColor: "2A1C10", chub: 1.18, head: 1.1, ears: 0.95, tail: 1.35, fluff: 1.0, word: "ROAR!", groupOverride: .zodiac),
+        Style(id: "zodiac-rabbit", name: "Rabbit", animal: .bunny, pattern: .solid, fur: "FFF9F3", fur2: "F3DCD3", eye: "3A2B2B", pupil: "241919", pupilSize: 0.9, outline: "D9C6BF", inner: "F6B8BE", nose: true, accent: "F08CA0", accessoryColor: "C8342A", word: "SQUEAK!", groupOverride: .zodiac),
+        Style(id: "zodiac-dragon", name: "Dragon", animal: .dragon, pattern: .scales, fur: "3FA36A", fur2: "1E5A36", eye: "F2C230", pupil: "1A1208", pupilSize: 0.7, eyeSize: 1.04, outline: "F8F2D8", inner: "E8C45A", nose: false, accent: "E8B830", accessoryColor: "C8342A", chub: 1.06, head: 1.06, ears: 0.8, tail: 1.5, fluff: 1.0, word: "ROAR!", groupOverride: .zodiac),
+        Style(id: "zodiac-snake", name: "Snake", animal: .snake, pattern: .spots, fur: "5E9A4E", fur2: "D8CC6A", eye: "E8C838", pupil: "140C06", pupilSize: 0.76, eyeSize: 1.04, outline: "EFF6E2", inner: "D8DCA0", nose: false, accent: "3A5A28", accessoryColor: "3A5A28", chub: 0.92, head: 0.95, ears: 0.55, tail: 1.9, fluff: 1.0, word: "HISS!", groupOverride: .zodiac),
+        Style(id: "zodiac-horse", name: "Horse", animal: .horse, pattern: .solid, fur: "B86A3A", fur2: "5A3218", eye: "3A2A18", pupil: "1A1008", pupilSize: 0.84, eyeSize: 1.04, outline: "FFF4E6", inner: "E8B0A0", nose: false, accent: "4A2810", accessoryColor: "4A2810", chub: 1.05, head: 1.08, ears: 1.05, tail: 1.35, fluff: 1.0, word: "NEIGH!", groupOverride: .zodiac),
+        Style(id: "zodiac-goat", name: "Goat", animal: .goat, pattern: .solid, fur: "EFE8DA", fur2: "4A3E30", eye: "2A2018", pupil: "120C06", pupilSize: 0.8, eyeSize: 1.0, outline: "FFFFFF", inner: "D8C8B8", nose: false, accent: "8A6A3A", accessoryColor: "8A6A3A", chub: 1.06, head: 0.94, ears: 1.1, tail: 0.5, fluff: 1.0, word: "BAA!", groupOverride: .zodiac),
+        Style(id: "zodiac-monkey", name: "Monkey", animal: .monkey, pattern: .solid, fur: "8A5A36", fur2: "E8C8A0", eye: "3A2614", pupil: "140C06", pupilSize: 0.86, eyeSize: 1.04, outline: "F8EEDC", inner: "E8B090", nose: false, accent: "C8342A", accessoryColor: "C8342A", chub: 0.96, head: 1.08, ears: 1.2, tail: 1.3, fluff: 1.0, word: "OO-AA!", groupOverride: .zodiac),
+        Style(id: "zodiac-rooster", name: "Rooster", animal: .rooster, pattern: .feather, fur: "C83A1E", fur2: "F2C14E", eye: "F2A516", pupil: "1A1008", pupilSize: 0.74, eyeSize: 1.02, outline: "FFF6E8", inner: "F5A516", nose: false, accent: "E8452F", accessoryColor: "E8452F", chub: 1.06, head: 0.98, ears: 1.0, tail: 1.35, fluff: 1.9, word: "COCK-A-DOODLE!", groupOverride: .zodiac),
+        Style(id: "zodiac-dog", name: "Dog", animal: .dog, pattern: .patches, fur: "E8B056", fur2: "9A5A28", eye: "2A1B12", pupil: "1B110B", pupilSize: 0.9, outline: "FFF4E2", inner: "C88868", nose: true, accent: "C8342A", accessory: .collar, accessoryColor: "C8342A", word: "WOOF!", groupOverride: .zodiac),
+        Style(id: "zodiac-pig", name: "Pig", animal: .pig, pattern: .patches, fur: "F2A7B5", fur2: "F7DDE2", eye: "3A2028", pupil: "1A0E12", pupilSize: 0.84, eyeSize: 0.98, outline: "FFEFF2", inner: "F27C90", nose: true, accent: "F27C90", accessoryColor: "F27C90", chub: 1.26, head: 1.06, ears: 1.0, tail: 0.55, fluff: 1.0, word: "OINK!", groupOverride: .zodiac),
     ]
     var isBuiltin: Bool { Style.builtinByID[id] != nil }
 
@@ -454,7 +487,7 @@ struct Style: Codable, Identifiable, Equatable {
 extension Style {
     private enum CodingKeys: String, CodingKey {
         case id, name, animal, pattern, fur, fur2, eye, pupil, pupilSize, eyeSize, outline, outlineWidth, inner, nose, accent
-        case accessory, accessoryColor, chub, head, ears, tail, fluff, word, emoji, imageFile, tailKind, crest
+        case accessory, accessoryColor, chub, head, ears, tail, fluff, word, emoji, imageFile, tailKind, crest, groupOverride
     }
 
     /// Styles saved before the panda and dinosaur update have no tailKind / crest, so missing keys fall back to defaults.
@@ -488,6 +521,7 @@ extension Style {
         imageFile = try c.decodeIfPresent(String.self, forKey: .imageFile)
         tailKind = try c.decodeIfPresent(TailKind.self, forKey: .tailKind) ?? .auto
         crest = try c.decodeIfPresent(Crest.self, forKey: .crest) ?? .auto
+        groupOverride = try c.decodeIfPresent(AnimalGroup.self, forKey: .groupOverride)
     }
 }
 

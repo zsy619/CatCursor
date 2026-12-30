@@ -21,7 +21,12 @@ vertex V vs(uint i [[vertex_id]], constant U &u [[buffer(0)]]) {
         case 4: q = float2(1, 0); break;
         default: q = float2(1, 1); break;
     }
-    float2 c = mix(u.bbox.xy, u.bbox.zw, q);
+    // The crop offset lives in `viewport.zw` so the fragment stage can add it
+    // to the sample point without the primitive list being copied. The
+    // bounding box, which places this triangle, is shifted by the same amount
+    // here instead.
+    float4 b = u.bbox - float4(u.viewport.zw, u.viewport.zw);
+    float2 c = mix(b.xy, b.zw, q);
     V o; o.pos = float4(2.0 * c.x / u.viewport.x - 1.0, 2.0 * c.y / u.viewport.y - 1.0, 0, 1); return o;
 }
 
@@ -42,7 +47,10 @@ static float hash(float2 p) { return fract(sin(dot(p, float2(41.3, 289.1))) * 43
 
 static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float s = u.view.x, aa = 1.3 / s;
-    float2 p = float2(at.x, u.view.y - at.y) / s;
+    // `viewport.zw` carries the crop offset for offscreen stills. Adding it
+    // here is the same as shifting every primitive by minus the offset, which
+    // is what the CPU used to do, but without copying the primitive list.
+    float2 p = float2(at.x, u.view.y - at.y) / s + u.viewport.zw;
     // Everything outside the character's screen bounds is empty. Rejecting it here skips
     // the whole primitive loop for the mostly-empty corners of the canvas.
     if (p.x < u.bbox.x || p.x > u.bbox.z || p.y < u.bbox.y || p.y > u.bbox.w) return float4(0, 0, 0, 0);
@@ -441,20 +449,40 @@ final class Renderer {
     /// Prevents overwriting in-flight GPU memory when multiple CatViews or offscreen stills render concurrently.
     private let poolLock = NSLock()
     private var primPool: [MTLBuffer] = []
+    /// How many buffers are checked out right now (frames in flight on the GPU).
+    /// When the GPU falls behind, a frame is skipped rather than allocating an
+    /// unbounded number of new buffers.
+    private var inFlight = 0
+    private let maxInFlight = 24
 
     private func checkoutPrimBuffer(length needed: Int) -> MTLBuffer? {
         poolLock.lock()
         if let i = primPool.firstIndex(where: { $0.length >= needed }) {
-            let b = primPool.remove(at: i)
+            // Take it out by swapping with the last entry; removing by index
+            // shifted the rest of the list for no reason.
+            let b = primPool[i]
+            primPool[i] = primPool[primPool.count - 1]
+            primPool.removeLast()
+            inFlight += 1
             poolLock.unlock()
             return b
         }
+        if inFlight >= maxInFlight {
+            poolLock.unlock()
+            return nil
+        }
+        inFlight += 1
         poolLock.unlock()
-        return device?.makeBuffer(length: max(needed, 8192), options: .storageModeShared)
+        guard let b = device?.makeBuffer(length: max(needed, 8192), options: .storageModeShared) else {
+            poolLock.lock(); inFlight -= 1; poolLock.unlock()
+            return nil
+        }
+        return b
     }
 
     private func returnPrimBuffer(_ b: MTLBuffer) {
         poolLock.lock()
+        inFlight -= 1
         if primPool.count < 16 { primPool.append(b) }
         poolLock.unlock()
     }
@@ -492,16 +520,7 @@ final class Renderer {
         // The visible area in canvas units, so the vertex stage can map the character's
         // bounding box straight onto clip space.
         let visW = Float(tex.width) / scale, visH = Float(tex.height) / scale
-        u.viewport = SIMD4(visW, visH, 0, 0)
-        if offset != V2() {
-            for i in prims.indices {
-                prims[i].a.x -= offset.x; prims[i].a.y -= offset.y; prims[i].b.x -= offset.x; prims[i].b.y -= offset.y
-                prims[i].sh -= SIMD4(offset.x, offset.y, offset.x, offset.y)
-                prims[i].bb -= SIMD4(offset.x, offset.y, offset.x, offset.y)
-            }
-            u.headC.x -= offset.x; u.headC.y -= offset.y
-            u.bbox -= SIMD4(offset.x, offset.y, offset.x, offset.y)
-        }
+        u.viewport = SIMD4(visW, visH, offset.x, offset.y)
         e.setRenderPipelineState(pipe)
         e.setVertexBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
         e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
@@ -541,9 +560,12 @@ final class Renderer {
         guard let tex = device.makeTexture(descriptor: td), let cb = encode(f, to: tex, scale: Float(scale), offset: V2(Float(crop.minX), Float(crop.minY))) else { return nil }
         if td.storageMode == .managed, let b = cb.makeBlitCommandEncoder() { b.synchronize(resource: tex); b.endEncoding() }
         cb.commit(); cb.waitUntilCompleted()
-        var data = [UInt8](repeating: 0, count: w * h * 4)
-        tex.getBytes(&data, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
-        guard let p = CGDataProvider(data: Data(data) as CFData) else { return nil }
+        var data = Data(count: w * h * 4)
+        data.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            tex.getBytes(base, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+        }
+        guard let p = CGDataProvider(data: data as CFData) else { return nil }
         return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: p, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }

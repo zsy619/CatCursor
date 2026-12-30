@@ -17,7 +17,15 @@ enum CursorImageProbe {
 
     /// The colours in the pointer's own image, most common first.
     static func colours() -> [(r: Int, g: Int, b: Int, a: Int, count: Int)]? {
-        guard let getImage, let img = getImage() else { return nil }
+        // The window server's own call is the direct source. Where it is not
+        // available, the system cursor's current image gives the same picture.
+        let img: CGImage?
+        if let getImage, let g = getImage() { img = g }
+        else if let cur = NSCursor.currentSystem {
+            var r = CGRect(origin: .zero, size: cur.image.size)
+            img = cur.image.cgImage(forProposedRect: &r, context: nil, hints: nil)
+        } else { img = nil }
+        guard let img else { return nil }
         let w = img.width, h = img.height
         var buf = [UInt8](repeating: 0, count: w * h * 4)
         let space = CGColorSpace(name: CGColorSpace.sRGB)!

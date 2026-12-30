@@ -124,13 +124,14 @@ enum Extra: String {
 }
 
 /// The menu and gallery grouping a species belongs to.
-enum AnimalGroup: String, CaseIterable, Identifiable {
-    case cats, pandas, dinos, ocean, birds, farm, wild, reptile, small, invert, friends, custom
+enum AnimalGroup: String, CaseIterable, Identifiable, Codable {
+    case cats, pandas, zodiac, dinos, ocean, birds, farm, wild, reptile, small, invert, friends, custom
     var id: String { rawValue }
     var label: String {
         switch self {
         case .cats: return "猫咪与萌宠 · Cats & Friends"
         case .pandas: return "熊猫 · Pandas"
+        case .zodiac: return "十二生肖 · Chinese Zodiac"
         case .dinos: return "恐龙 · Dinosaurs"
         case .ocean: return "海洋与极地 · Ocean & Polar"
         case .birds: return "鸟类 · Birds"
@@ -148,16 +149,17 @@ enum AnimalGroup: String, CaseIterable, Identifiable {
         switch self {
         case .cats: return 0
         case .pandas: return 1
-        case .dinos: return 2
-        case .ocean: return 3
-        case .birds: return 4
-        case .farm: return 5
-        case .wild: return 6
-        case .reptile: return 7
-        case .small: return 8
-        case .invert: return 9
-        case .friends: return 10
-        case .custom: return 11
+        case .zodiac: return 2
+        case .dinos: return 3
+        case .ocean: return 4
+        case .birds: return 5
+        case .farm: return 6
+        case .wild: return 7
+        case .reptile: return 8
+        case .small: return 9
+        case .invert: return 10
+        case .friends: return 11
+        case .custom: return 12
         }
     }
 }

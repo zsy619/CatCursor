@@ -318,8 +318,10 @@ enum AnatomyCheck {
         "spider",      // eight legs
         "scorpion",    // eight legs and a tail
         "lobster",     // eight legs and claws
-        "butterfly",   // six legs and wings
-        "ant",         // six legs and antennae
+        "butterfly",  // six legs and wings
+        "ant",        // six legs and antennae
+        "elephant",   // a big body on sturdy legs, taller than the rest
+        "zodiac-rat", // the zodiac mouse shares the big-headed mouse shape
     ]
 
     /// Checks every character and reports the ones whose shape is wrong.

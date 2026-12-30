@@ -67,6 +67,9 @@ enum Catalog {
         ("butterfly", "蝴蝶", "Butterfly", .invert),
         ("ant", "蚂蚁", "Ant", .invert),
         ("lobster", "龙虾", "Lobster", .invert),
+        // Chinese zodiac pair with their own species (the other ten use existing species)
+        ("dragon", "祥龙", "Dragon", .zodiac),
+        ("monkey", "灵猴", "Monkey", .zodiac),
     ]
 
     /// The catalogue species, in menu order.
@@ -96,7 +99,8 @@ enum Catalog {
         "ostrich": "BOOM!", "kiwi": "SHRIEK!", "swallow": "CHEEP!", "macaw": "SCREECH!", "whale": "SONG!", "koi": "PLOP!",
         "piranha": "CHOMP!", "seahorse": "SNICK!", "anglerfish": "LURE!", "octopus": "BLUB!",
         "jellyfish": "PULSE!", "spider": "TICK!", "scorpion": "CHITTER!", "butterfly": "FLUTTER!",
-        "ant": "SCRATCH!", "lobster": "CLICK!"
+        "ant": "SCRATCH!", "lobster": "CLICK!",
+        "dragon": "ROAR!", "monkey": "OO-AA!"
     ]
     /// The English display name for a catalogue species.
     static func en(_ id: String) -> String? { byID[id]?.en }
