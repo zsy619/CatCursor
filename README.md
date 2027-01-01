@@ -1,6 +1,6 @@
 # 喵趣光标 · CatCursor (macOS 原生桌面应用)
 
-基于开源项目 [brocketdesign/cat-cursor](https://github.com/brocketdesign/cat-cursor) 的 Metal + AppKit 程序化骨骼与弹簧物理引擎底座，深度融合桌面交互体验打造的 **macOS 原生 Swift 桌面光标宠物与动作工坊应用**（零第三方依赖，仅使用系统框架）。
+基于开源项目 [brocketdesign/cat-cursor](https://github.com/brocketdesign/cat-cursor) 的 Metal + AppKit 程序化骨骼与弹簧物理引擎底座，深度融合桌面交互体验打造的 **macOS 原生 Rust 桌面光标宠物与动作工坊应用**。界面与系统能力走 AppKit / Metal，Rust 侧通过 objc2 调用这些系统框架。
 
 ## 界面预览
 
@@ -23,7 +23,7 @@
 
 ### 捏脸工坊
 
-![捏脸工坊：实时预览、外观编辑与 99 个角色画廊](docs/screenshots/workshop.png)
+![捏脸工坊：实时预览、外观编辑与角色画廊](docs/screenshots/workshop.png)
 
 ### 光标行为
 
@@ -47,8 +47,9 @@
 
 ## 核心特性
 
-1. **99 个内置角色 + 无限 DIY 捏脸**
-   - 内置午夜黑猫（Midnight）、橘子虎斑（Marmalade）、燕尾绅士（Tuxedo）、三花团子（Calico）、暹罗奶茶（Siamese）、烟灰胖喵（Smoke）、绒尾赤狐（Fox）、垂耳雪兔（Bunny）、蜂蜜棕熊（Bear）、奶斑小狗（Puppy）、圣诞黑喵（Santa Paws）、萌蛙表情（Emoji）、大熊猫（Panda）、小熊猫（Red Panda）、霸王龙（T-Rex）、三角龙（Triceratops）、剑龙（Stegosaurus）、糖果粉恐龙（Pink Dino）、金鱼（Goldfish）、蓝吊鱼（Blue Tang）、公鸡（Rooster）、鹅（Goose）、大白鲨（Great White Shark）、小海豹（Harbor Seal）、水豚卡皮巴拉（Capybara）、柯基犬（Corgi）、帝企鹅（Emperor Penguin）、小海豚（Bottlenose Dolphin）、小海龟（Sea Turtle）、猫头鹰（Owl）、花蟹（Flower Crab）、绿皮蛙（Tree Frog）、小松鼠（Squirrel）、小粉猪（Pink Pig）、小刺猬（Hedgehog）与长颈鹿（Giraffe）。
+1. **105 个内置角色 + 无限 DIY 捏脸**
+   - 内置午夜黑猫（Midnight）、橘子虎斑（Marmalade）、燕尾绅士（Tuxedo）、三花团子（Calico）、暹罗奶茶（Siamese）、烟灰胖喵（Smoke）、绒尾赤狐（Fox）、垂耳雪兔（Bunny）、蜂蜜棕熊（Bear）、奶斑小狗（Puppy）、圣诞黑喵（Santa Paws）、萌蛙表情（Emoji）、大熊猫（Panda）、小熊猫（Red Panda）、霸王龙（T-Rex）、三角龙（Triceratops）、剑龙（Stegosaurus）、糖果粉恐龙（Pink Dino）、金鱼（Goldfish）、蓝吊鱼（Blue Tang）、公鸡（Rooster）、鹅（Goose）、大白鲨（Great White Shark）、小海豹（Harbor Seal）、水豚卡皮巴拉（Capybara）、柯基犬（Corgi）、帝企鹅（Emperor Penguin）、小海豚（Bottlenose Dolphin）、小海龟（Sea Turtle）、猫头鹰（Owl）、花蟹（Flower Crab）、绿皮蛙（Tree Frog）、小松鼠（Squirrel）、小粉猪（Pink Pig）、小刺猬（Hedgehog）与长颈鹿（Giraffe）。上游原来的 12 个角色都在这份名单里。
+   - **超级英雄 · Heroes**：伏特爪（Voltpaw，闪电）、余烬狐（Emberfox，火焰）、霜兔（Frostbun，冰霜）、磐石熊（Bouldor，震地）、暮爪（Duskclaw，暗影）、新星犬（Novahound，星光）。它们穿战衣或头罩、披披风，奔跑、拍爪和叫唤时会放出对应能力。
    - **游鱼 · Fish** 拥有专属的身体结构：水平纺锤形鱼身、背鳍帆、胸鳍与腹鳍、以及随游动起伏的扇形尾鳍；动作改为「游泳波」而非四足行走，并配有专属的「BLUB!」气泡音效。
    - **家禽 · Poultry** 同样拥有独立身体结构：公鸡带锯齿鸡冠、肉垂、尖锐弯钩喙与两片高翘镰刀尾羽；鹅则为修长的 S 形长颈与短钝喙。两者的动作改为「踱步摇摆」，并配有专属的「COCK-A-DOODLE!」鸡鸣与「HONK!」鹅叫音效。
    - **新伙伴 · New Friends** 六个物种各有专属身体结构与动作逻辑：
@@ -58,7 +59,7 @@
      - **小粉猪**：圆钝的猪鼻盘（含两个鼻孔）、垂下的三角耳与三节卷曲的螺旋尾。
      - **小刺猬**：尖细的吻部、低伏的身形与覆满背部的尖刺（复用恐龙背刺机制，但更密更矮）。
      - **长颈鹿**：四节极长的 S 形颈链、超长细腿与蹄、头顶的骨角，以及专属的「长颈鹿斑纹」花纹。
-   - **物种目录 · Species Catalogue（新增 50 个）**：新增 50 个物种，并引入**声明式物种描述层**——每个物种由一份 `SpeciesProfile` 数据描述（形态族、头型、耳型、吻型、足型、步态、颈长/腿长/体长/体围/头身比例、尾型、花纹、分组），Rig 与 Animator 只读取这份数据，不再为每个物种写分支代码。新增物种从此只需在 `SpeciesData.swift` 增加一行。
+   - **物种目录 · Species Catalogue（新增 50 个）**：新增 50 个物种，并引入**声明式物种描述层**——每个物种由一份 `SpeciesProfile` 数据描述（形态族、头型、耳型、吻型、足型、步态、颈长/腿长/体长/体围/头身比例、尾型、花纹、分组），Rig 与 Animator 只读取这份数据，不再为每个物种写分支代码。新增物种从此只需在 `src/species_data.rs` 增加一行。
      - **形态族（Aspect）**：四足、鸟类、鱼类、蛇形、蛛形、昆虫、鲸豚、头足、水母九种，每族有自己的腿/翅/鳍/触手构造。
      - **步态（Gait）**：行走、小跑、摇摆、蜿蜒、横移、振翅、脉动、游动、跳跃九种，每种有专属的身体运动曲线。
      - 覆盖农场家畜（奶牛、绵羊、白马、山羊、牧羊犬、毛驴、羊驼、骆驼）、野生动物（小鹿、大象、河马、犀牛、狮子、老虎、豹子、灰狼、浣熊、袋鼠、考拉、树懒）、爬行小兽（鳄鱼、蜥蜴、小蛇、犰狳）、袖珍萌物（小老鼠、仓鼠、跳鼠、鼹鼠、野兔）、鸟类（鸭子、天鹅、孔雀、鹦鹉、火烈鸟、乌鸦、雄鹰、巨嘴鸟、鸵鸟、几维鸟、家燕）、海洋（锦鲤、食人鱼、海马、鮟鱇鱼）与无脊椎奇客（章鱼、水母、蜘蛛、蝎子、蝴蝶、蚂蚁、龙虾）。
@@ -70,7 +71,7 @@
    - **十二生肖 · Chinese Zodiac（新增）**：新增「十二生肖」分组，包含子鼠（Rat）、丑牛（Ox）、寅虎（Tiger）、卯兔（Rabbit）、辰龙（Dragon）、巳蛇（Snake）、午马（Horse）、未羊（Goat）、申猴（Monkey）、酉鸡（Rooster）、戌狗（Dog）、亥猪（Pig）共 12 个角色。其中辰龙与申猴为全新声明式物种（`dragon` 带龙角、鬃毛、龙须与背脊、鱼鳞花纹；`monkey` 圆耳、长尾、短吻），其余 10 个复用现有物种并配以各自的生肖配色与专属语音（新增 `voice-dragon.wav`、`voice-monkey.wav`）。
    - **角色画廊重做**：角色从 36 个增至 87 个后，原来的单条横向滚动条已无法检索。画廊改为**可搜索 + 分组标签 + 自适应网格**：顶部即时搜索（按中文名/英文名/物种名匹配），下方分组标签（每个标签带数量），主体为 7 列自适应网格，滚动即可纵览全量角色。
    - 界面标签同时提供中文与英文（如「待机 · Idle」），支持毛色/花纹/耳型/尾型/眼型/配饰/体型滑块与自定义贴纸图片，修改即实时应用到桌面宠物。
-2. **20 种程序化弹簧动作状态**
+2. **21 种程序化弹簧动作状态**
    - 覆盖待机（Idle）、散步（Walk）、奔跑（Run）、坐姿（Sit）、等待（Loading）、趴卧（Lie down）、睡觉（Sleep + 飘动 Zzz）、醒来（Wake up）、左爪/右爪/双爪（Left/Right/Both paws）、旋转摔倒（Spin & fall + 星星）、呼噜转圈（Purr & turn + 爱心）、伸懒腰（Stretch）、叫声气泡（Voice）、翻滚（Roll）、滚轮拉长（Scroll stretch）、刨地嗅探（Dig/sniff + 尘土）、轻摇（Shake gently）与剧烈摇晕（Shake hard + 晕眩水洼与蚊香眼）。
 3. **骨骼视图（Show Bones）与窗口顶栏攀爬（Window Perching）**
    - 实时绘制红（脊柱）、蓝（四肢关节）、黄（末梢）关节点与虚线骨链，同时支持桌面悬浮层和控制中心预览。
@@ -79,7 +80,7 @@
    - 界面跟随 Telegram Desktop 的浅色与深色设计系统，可在侧栏底部切换浅色、深色或跟随系统。
    - **游乐场（Playground）**：可交互微缩桌面沙盒（拖拽毛线球 + 测试窗口顶栏攀爬）、12 格动作快捷触发与实时桌面控制。
    - **捏脸工坊（Make Your Own）**：完整 DIY 外观编辑器与光标行为设置；物种切换改为由 profile 驱动的通用规则（花纹与鼻子自动匹配），不再维护硬编码分支。
-   - **骨骼与机制（Mechanism）**：居中 Metal 预览台、20 动作选择器、3×3 朝向方向盘、24 帧进度条、单帧步进与 0.25x/0.5x/1x 倍速播放。
+   - **骨骼与机制（Mechanism）**：居中 Metal 预览台、21 动作选择器、3×3 朝向方向盘、24 帧进度条、单帧步进与 0.25x/0.5x/1x 倍速播放。
    - **帧动画表（Sprite Sheet）**：实时 24 帧（6×4）网格预览，点击任意帧跳转单帧检查，支持通过 `NSSavePanel` 一键导出透明 PNG 精灵图。
 5. **可配置的原始鼠标指针大小（新增）**
    - 控制中心新增「原始鼠标指针」区块，可直接调节 macOS 系统指针的大小（标准 / 大 / 特大 / 超大四档 + 无级滑块），点击圆点的大小会同步跟随指针比例。
@@ -100,54 +101,46 @@
    - 覆盖全部步态：行走 / 奔跑 / 疾走 / 摇摆 / 蜿蜒 / 横移 / 跳跃 / 蹲踞弹跳 / 鸟类踱步 / 螃蟹侧行 / 海豹滑行 / 松鼠后腿，以及蛇、蜘蛛、昆虫等由骨架直接绘制的多足步态。
    - 附测量工具 `--measure`：按脚索引分别跟踪、以世界坐标判定接触，报告每个角色的**脚滑速度**（着地时脚在地面上的移动速度，期望值 0）、**离地时间占比**、**步幅**与**头部抖动**。当前全部 75 个有脚角色脚滑均为 0。
 8. **物理毛线球、真实音效与省电帧率**
-   - 支持抛甩/回弹毛线球；内置 87 个真实 WAV 互动音效并支持音量/静音调节；静止或打盹时自动降至 30fps / 15fps 节省 CPU。
+   - 支持抛甩/回弹毛线球，菜单栏还可抛出发条鼠、羽毛和毛绒鱼；内置 87 个真实 WAV 互动音效并支持音量/静音调节；静止或打盹时自动降至 30fps / 15fps 节省 CPU。
+9. **桌面互动与多宠**
+   - 桌面宠物和桌面玩具不拦截鼠标。从菜单栏或游乐场按钮抛出和收回玩具。等待或继续追逐在菜单栏切换。光标行为页可调跟随距离、平滑度、追逐速度和入睡等待，也可再放出一只宠物，同屏上限 1 到 4。
+   - 控制中心打开时，空格暂停桌面宠物，Y 抛玩具，B 开关骨骼。全局暂停快捷键默认为 ⌃⌥⌘C，可改成 ⌃⌥⌘P 或 ⌃⇧⌘C。
+   - 玩具落地后会停在附近的窗口顶栏；鼠标停一会儿后宠物会走过去玩。指针靠近屏幕边缘或天花板时，宠物可以沿边移动。同屏最多 4 只，可分别起名。
+   - 语言可选中、英、法、日、西，也可把 `language.json` 放到 `~/Library/Application Support/Cat Cursor/` 自建对照表。
 
 ## 目录结构
 
 ```text
 CatCursor/
 ├── build.sh                  # 一键原生编译、图标生成、音频打包与 ad-hoc 签名脚本
+├── regress.sh                # 布局、解剖、界面与逻辑回归
+├── Cargo.toml                # Rust 包与依赖
 ├── README.md                 # 项目说明文档
+├── LICENSE                   # MIT
 ├── docs/screenshots/         # 控制中心与桌面宠物截图
-├── Sounds/                   # 87 个真实 WAV 互动音效
-└── Sources/
-    ├── main.swift            # 菜单栏、全局快捷键 (⌃⌥⌘C) 与应用生命周期
-    ├── Model.swift           # 持久化配置与自定义样式存储
-    ├── Style.swift           # 99 个内置角色与 DIY 样式数据模型
-    ├── Species.swift         # 声明式物种描述层：形态族/头型/耳型/吻型/足型/步态/比例
-    ├── SpeciesData.swift     # 52 个目录物种的 profile 数据表（含十二生肖新增物种）
-    ├── Catalog.swift         # 物种目录（中文名、英文名、分组、台词）
-    ├── RigProfile.swift      # 由 profile 驱动的通用骨骼构建
-    ├── Pose.swift            # 20+ 种动作状态、弹簧骨骼动力学与鱼类/禽类/目录物种专属姿态
-    ├── Rig.swift             # 3D 投影骨骼与图元构建
-    ├── Renderer.swift        # Metal 渲染管线与自定义着色器
-    ├── Effects.swift         # 气泡/Zzz/爱心/星星/尘土/晕眩水洼与红蓝黄虚线骨骼
-    ├── CatView.swift         # Metal + CoreAnimation 实时视图
-    ├── Follower.swift        # 光标追踪、窗口顶栏攀爬与行为状态机
-    ├── Overlay.swift         # 桌面悬浮层、WindowPerchScanner、物理毛线球与自适应帧率
-    ├── Still.swift           # 图标、缩略图与 24 帧透明 PNG 精灵图渲染导出
-    ├── Studio.swift          # 左侧分页栏控制中心
-    ├── Theme.swift           # Telegram 浅色与深色主题及共用控件
-    ├── Sounds.swift          # AVAudioPlayer 音效管理
-    ├── SystemPointerSize.swift # 读取/写入 macOS 系统鼠标指针大小
-    ├── PointerSizeCheck.swift # 指针大小往返自测 (--pointersize)
-    ├── AnimMeasure.swift     # 动画物理测量工具 (--measure)
-    ├── LayoutCheck.swift     # CPU/着色器内存布局一致性检查 (--layoutcheck)
-    ├── FramingCheck.swift    # 角色取景检查 (--framingcheck)
-    ├── AnatomyCheck.swift    # 物种解剖比例检查 (--anatomy)
-    ├── UndulateCheck.swift   # 身体波动检查 (--undulate)
-    ├── MultiLegCheck.swift   # 多足交替步态检查 (--multileg)
-    ├── StanceCheck.swift     # 物种站姿检查 (--stance)
-    ├── HoofCheck.swift       # 蹄型检查 (--hooves)
-    ├── FeatureCheck.swift    # 声明的特征是否真的被绘制 (--features)
-    ├── AirCheck.swift        # 腾空相检查 (--air)
-    ├── UICheck.swift         # 界面设计令牌检查 (--uicheck)
-    ├── UIColorCheck.swift   # 硬编码颜色检查 (--uicolors)
-    ├── Palette.swift         # 调色板与 HSV 换色
-    ├── RenderBench.swift     # 渲染耗时基准 (--bench)
-    ├── BodyWave.swift        # 蛇与鱼沿脊柱行进的波动
-    ├── Safety.swift          # 单帧出错跳过、全局异常保活
-    └── SelfTest.swift        # 逻辑自测 (--logictest)
+├── Sounds/                   # 互动音效
+└── src/
+    ├── main.rs               # 入口与命令行开关
+    ├── app.rs                # 菜单栏、全局快捷键 (⌃⌥⌘C) 与应用生命周期
+    ├── model.rs              # 持久化配置与自定义样式存储
+    ├── style.rs              # 内置角色与 DIY 样式数据模型
+    ├── powers.rs             # 超级英雄的闪电、火焰、冰霜、震地、暗影与星光
+    ├── species.rs            # 声明式物种描述层
+    ├── catalog.rs            # 物种目录（中文名、英文名、分组、台词）
+    ├── rig_profile.rs        # 由 profile 驱动的通用骨骼构建
+    ├── pose.rs               # 动作状态与弹簧骨骼动力学
+    ├── rig.rs                # 3D 投影骨骼与图元构建
+    ├── renderer.rs           # Metal 渲染管线与自定义着色器
+    ├── effects.rs            # 气泡/Zzz/爱心/星星/尘土/晕眩与骨骼
+    ├── cat_view.rs           # Metal + CoreAnimation 实时视图
+    ├── follower.rs           # 光标追踪、窗口顶栏攀爬与行为状态机
+    ├── overlay.rs            # 桌面悬浮层、窗口扫描、毛线球与自适应帧率
+    ├── still.rs              # 图标、缩略图与精灵图导出
+    ├── studio.rs             # 左侧分页栏控制中心
+    ├── theme.rs              # Telegram 浅色与深色主题及共用控件
+    ├── sounds.rs             # AVAudioPlayer 音效管理
+    ├── safety.rs             # 单帧出错跳过、崩溃时还原系统箭头
+    └── checks/               # --layoutcheck / --logictest / --uicheck 等测量
 ```
 
 ## 编译与运行
@@ -161,6 +154,12 @@ CatCursor/
 
 # 启动应用
 open build/CatCursor.app
+
+# 打一份 DMG。有开发者证书和公证凭据时会签名并公证，否则只做临时签名。
+./dmg.sh
+
+# 本地 Homebrew 配方
+# brew install --build-from-source ./Formula/catcursor.rb
 
 # 运行内置状态机逻辑自测
 ./build/CatCursor.app/Contents/MacOS/CatCursor --logictest
@@ -227,14 +226,14 @@ CPU 与 GPU 之间只有两次数据传递，而图元缓冲区是**直接 memcp
 两边各有一份结构体定义，字段必须完全一致——少一个或多一个，着色器不会报错，
 它只是从错误的偏移量读取，于是角色被拉伸、错位。
 
-这个缺陷真实发生过一次：给结构体加了一个测量用的字段，Swift 侧从 96 字节
+这个缺陷真实发生过一次：给结构体加了一个测量用的字段，CPU 侧从 96 字节
 变成 112 字节，而着色器仍然按 96 字节读，所有角色都被放大到 1.6 倍。
 
 所以现在有两道自动检查：
 
 | 命令 | 检查什么 |
 |---|---|
-| `--layoutcheck` | 逐字段比对 Swift 与 Metal 的结构体定义，字段数、名字、顺序、字节数都要一致 |
+| `--layoutcheck` | 逐字段比对 Rust 与 Metal 的结构体定义，字段数、名字、顺序、字节数都要一致 |
 | `--framingcheck` | 把每个角色按画廊的方式渲染出来，量出它占了画面的多少、在不在正中间、有没有被裁掉 |
 | `--anatomy` | 从骨架的世界坐标量头身比、颈长、腿数，并比对**面部坐标系**与实绘头半径 |
 | `--undulate` | 量每个身体点的横向摆动与 S 形深度，确保蛇和鱼真的在波动 |
@@ -270,4 +269,15 @@ $\sigma\cdot	ext{stride}$，世界位移才为零。
 
 ## 开源致谢
 
-本项目以 MIT 协议开源项目 [brocketdesign/cat-cursor](https://github.com/brocketdesign/cat-cursor) 为核心引擎底座进行深度融合与扩展，特此致谢原作者。
+本项目以 MIT 协议开源项目 [brocketdesign/cat-cursor](https://github.com/brocketdesign/cat-cursor) 为核心引擎底座进行深度融合与扩展，特此致谢原作者。本仓库以 MIT 协议发布，见 `LICENSE`。
+
+## 权限与系统写入
+
+- 窗口列表：用于顶栏攀爬。读不到时控制中心会提示，宠物仍跟随指针。
+- 滚动与点击：用来触发翻滚、伸展和拍爪，不记录按键内容。
+- 指针大小、颜色、速度：只有打开对应开关后才会写入系统设置；关闭后只读取。
+- 自定义贴纸：复制到 `~/Library/Application Support/Cat Cursor/`。
+
+## Windows
+
+上游 Cat Cursor 提供 Windows 包。当前仓库是 macOS 14+ 的 AppKit / Metal 实现，窗口层、菜单栏和系统指针写入都绑在 macOS 上。若要做 Windows 版，需要另起一套窗口与指针层，角色骨骼和动作数据可以复用。

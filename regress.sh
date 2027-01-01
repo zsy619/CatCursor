@@ -38,16 +38,23 @@ run features    $B --features
 run air         $B --air
 run uicheck    $B --uicheck
 run uicolors   $B --uicolors
+run uilayout   $B --uilayout
+run benchlive  $B --bench-live 20
 # The pointer checks below write to the user's own system preferences and
 # put them back at the end. A run that is interrupted in between leaves the
 # pointer changed, so they only run when asked for explicitly.
+restore_system() {
+  $B --pointersize >/dev/null 2>&1 || true
+}
 if [[ "${1:-}" == "--system" ]]; then
+  trap restore_system EXIT INT TERM
   run pointercolor $B --pointercolor
   run pointerspeed $B --pointerspeed
   run cursorimage $B --cursorimage
   run measure     $B --measure summary
   run bench       $B --bench 40
   run pointersize $B --pointersize
+  trap - EXIT INT TERM
 else
   printf '  SKIP  %-14s pass --system to run the checks that touch system preferences\n' "pointer*"
   run measure     $B --measure summary
@@ -63,6 +70,53 @@ if [[ "$f" == "0" ]]; then
 else
   printf '  FAIL  %-14s %s passed, %s failed\n' "logictest" "$p" "$f"
   printf '%s\n' "$out" | grep '^FAIL' | head -8
+  fail=1
+fi
+
+rm -rf /tmp/catcursor-dumpmenu && mkdir -p /tmp/catcursor-dumpmenu
+out=$(CATCURSOR_DIR=/tmp/catcursor-dumpmenu $B --dumpmenu 2>&1)
+if [[ $? -eq 0 ]] && printf '%s\n' "$out" | grep -q '^PASS status menu wait'; then
+  printf '  PASS  %-14s %s\n' "dumpmenu" "status menu wait"
+else
+  printf '  FAIL  %-14s see dumpmenu output\n' "dumpmenu"
+  printf '%s\n' "$out" | head -12
+  fail=1
+fi
+
+rm -rf /tmp/catcursor-petmouse && mkdir -p /tmp/catcursor-petmouse
+out=$(CATCURSOR_DIR=/tmp/catcursor-petmouse $B --petmouse 2>&1)
+if [[ $? -eq 0 ]] && printf '%s\n' "$out" | grep -q '^PASS overlay ignores mouse'; then
+  printf '  PASS  %-14s %s\n' "petmouse" "overlay ignores mouse"
+else
+  printf '  FAIL  %-14s see petmouse output\n' "petmouse"
+  printf '%s\n' "$out" | head -12
+  fail=1
+fi
+
+rm -rf /tmp/catcursor-selftest && mkdir -p /tmp/catcursor-selftest
+if CATCURSOR_DIR=/tmp/catcursor-selftest $B --selftest /tmp/catcursor-selftest >/tmp/catcursor-selftest.log 2>&1; then
+  printf '  PASS  %-14s snapshots in /tmp/catcursor-selftest\n' "selftest"
+else
+  printf '  FAIL  %-14s see /tmp/catcursor-selftest.log\n' "selftest"
+  fail=1
+fi
+
+rm -rf /tmp/catcursor-snapstudio && mkdir -p /tmp/catcursor-snapstudio
+if CATCURSOR_DIR=/tmp/catcursor-snapstudio $B --snapstudio /tmp/catcursor-snapstudio/studio.png 0 0 >/tmp/catcursor-snapstudio.log 2>&1 \
+  && [[ -s /tmp/catcursor-snapstudio/studio.png ]]; then
+  printf '  PASS  %-14s /tmp/catcursor-snapstudio/studio.png\n' "snapstudio"
+else
+  printf '  FAIL  %-14s see /tmp/catcursor-snapstudio.log\n' "snapstudio"
+  fail=1
+fi
+
+if [[ -f "$HOME/.cargo/env" ]]; then
+  source "$HOME/.cargo/env"
+fi
+if cargo test --quiet >/tmp/catcursor-cargotest.log 2>&1; then
+  printf '  PASS  %-14s follower unit tests\n' "cargotest"
+else
+  printf '  FAIL  %-14s see /tmp/catcursor-cargotest.log\n' "cargotest"
   fail=1
 fi
 

@@ -1,0 +1,29 @@
+[package]
+name = "CatCursor"
+version = "2.0.0"
+edition = "2021"
+
+[[bin]]
+name = "CatCursor"
+path = "src/main.rs"
+
+[dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+objc2-metal = "0.3"
+objc2-quartz-core = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-foundation = "0.3"
+objc2-av-foundation = "0.3"
+objc2-avf-audio = "0.3"
+objc2-service-management = "0.3"
+block2 = "0.6"
+dispatch2 = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true

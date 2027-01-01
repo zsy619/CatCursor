@@ -1,73 +1,26 @@
 #!/bin/zsh
-# Builds build/CatCursor.app natively with Swift 5 / AppKit / Metal (zero third-party dependencies).
+# Builds build/CatCursor.app natively with Rust + AppKit + Metal.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 APP="build/CatCursor.app"
 ARCH="$(uname -m)"
-CACHE="build/.modulecache"
 rm -rf build
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/Cat.iconset "$CACHE"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/Cat.iconset
 
-# --- SDK selection -------------------------------------------------------
-# Some Command Line Tools installs ship an SDK whose swiftinterface was built by a
-# slightly different Swift patch release than the installed compiler, which makes
-# the toolchain reject the SDK ("this SDK is not supported by the compiler").
-# Pick the newest SDK whose Swift module version matches the local compiler.
-# Pick the newest SDK that this compiler can actually build against:
-#   - exact match of the Swift module version wins;
-#   - otherwise the newest SDK whose Swift version is older than the compiler's.
-# Newer SDKs built by a different Swift patch release are rejected by the
-# compiler ("this SDK is not supported by the compiler").
-pick_sdk() {
-  local swift_ver xc_sdk sdk_root sdk iface ver best="" best_ver=""
-  local -a candidates
-  swift_ver="$(swiftc --version 2>/dev/null | sed -n 's/.*swiftlang-\([0-9.]*\).*/\1/p' | head -1)"
-  [[ -n "$swift_ver" ]] || return 1
-  # The SDK Xcode / the active developer directory reports comes first.
-  xc_sdk="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || true)"
-  [[ -n "$xc_sdk" && -d "$xc_sdk" ]] && candidates+=("$xc_sdk")
-  for sdk_root in "/Library/Developer/CommandLineTools/SDKs" "$(xcode-select -p 2>/dev/null || true)/SDKs" "$(xcode-select -p 2>/dev/null || true)/Platforms/MacOSX.platform/Developer/SDKs"; do
-    [[ -d "$sdk_root" ]] || continue
-    for sdk in "$sdk_root"/MacOSX*.sdk; do [[ -e "$sdk" ]] && candidates+=("$sdk"); done
-  done
-  [[ ${#candidates[@]} -gt 0 ]] || return 1
-  for sdk in "${candidates[@]}"; do
-    iface="$sdk/usr/lib/swift/Swift.swiftmodule/arm64e-apple-macos.swiftinterface"
-    [[ -f "$iface" ]] || continue
-    ver="$(sed -n 's/.*swiftlang-\([0-9.]*\).*/\1/p' "$iface" | head -1)"
-    [[ -n "$ver" ]] || continue
-    # Only SDKs built by an older-or-equal Swift are usable with this compiler.
-    if [[ "$(printf '%s\n%s\n' "$ver" "$swift_ver" | sort -V | head -1)" != "$ver" ]]; then continue; fi
-    if [[ "$ver" == "$swift_ver" ]]; then
-      best="$sdk"; best_ver="$ver"; break
-    fi
-    if [[ -z "$best" ]] || [[ "$ver" > "$best_ver" ]]; then best="$sdk"; best_ver="$ver"; fi
-  done
-  [[ -n "$best" ]] || return 1
-  printf '%s' "$best"
-}
-
-SDK="$(pick_sdk || true)"
-SWIFTC=(swiftc -swift-version 5)
-if [[ -n "$SDK" ]]; then
-  SWIFTC+=( -sdk "$SDK" )
-  echo "==> Using SDK: $SDK"
-else
-  echo "==> Using default SDK"
+if [[ -f "$HOME/.cargo/env" ]]; then
+  source "$HOME/.cargo/env"
 fi
-SWIFTC+=( -module-cache-path "$CACHE" )
 
-echo "==> Compiling CatCursor ($ARCH, Swift 5, macOS 14+)..."
+echo "==> Compiling CatCursor (Rust, $ARCH, macOS 14+)..."
 if [[ "${1:-}" == "--universal" ]]; then
-  pids=()
-  for a in arm64 x86_64; do
-    "${SWIFTC[@]}" -O -wmo -target ${a}-apple-macos14.0 -o build/CatCursor-${a} Sources/*.swift & pids+=($!)
-  done
-  for p in $pids; do wait $p; done
-  lipo -create build/CatCursor-arm64 build/CatCursor-x86_64 -output "$APP/Contents/MacOS/CatCursor"
+  rustup target add x86_64-apple-darwin >/dev/null 2>&1 || true
+  cargo build --release --target "${ARCH}-apple-darwin"
+  cargo build --release --target x86_64-apple-darwin
+  lipo -create "target/${ARCH}-apple-darwin/release/CatCursor" "target/x86_64-apple-darwin/release/CatCursor" -output "$APP/Contents/MacOS/CatCursor"
 else
-  "${SWIFTC[@]}" -O -wmo -target ${ARCH}-apple-macos14.0 -o "$APP/Contents/MacOS/CatCursor" Sources/*.swift
+  cargo build --release --bin CatCursor
+  cp target/release/CatCursor "$APP/Contents/MacOS/CatCursor"
 fi
 
 echo "==> Generating app icon (Cat.icns)..."
@@ -76,7 +29,9 @@ for s in 16 32 128 256 512; do
   "$APP/Contents/MacOS/CatCursor" --icon $((s*2)) build/Cat.iconset/icon_${s}x${s}@2x.png &
 done
 wait
-if ! iconutil -c icns -o "$APP/Contents/Resources/Cat.icns" build/Cat.iconset 2>/dev/null; then
+if iconutil -c icns -o "$APP/Contents/Resources/Cat.icns" build/Cat.iconset 2>/dev/null; then
+  echo "==> Icon ready: $APP/Contents/Resources/Cat.icns"
+else
   # Drawing the icon needs a Metal device, which a session without a display
   # does not have. Reuse the icon from an already-installed copy when there
   # is one, so the rest of the bundle can still be built.
@@ -84,8 +39,10 @@ if ! iconutil -c icns -o "$APP/Contents/Resources/Cat.icns" build/Cat.iconset 2>
   fallback="/Applications/CatCursor.app/Contents/Resources/Cat.icns"
   if [[ -f "$fallback" ]]; then
     cp "$fallback" "$APP/Contents/Resources/Cat.icns"
+    echo "==> Icon reused from $fallback"
   else
-    echo "WARN: no Cat.icns could be produced; continuing without an icon"
+    echo "ERROR: no Cat.icns could be produced"
+    exit 1
   fi
 fi
 
@@ -106,6 +63,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>CatCursor 读取屏幕上的窗口列表，让宠物可以爬上窗口顶栏。不会保存或上传画面。</string>
 </dict>
 </plist>
 PLIST
