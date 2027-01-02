@@ -33,6 +33,7 @@ use objc2_quartz_core::{CADisplayLink, CAFrameRateRange, CATransaction};
 use crate::cat_view::CatView;
 use crate::checks::framingcheck;
 use crate::follower::{Follower, MouseSample, WindowLedge};
+use crate::kernel::{content, registry};
 use crate::model::{ns_color, Appearance, ModelRef};
 use crate::overlay::Overlay;
 use crate::palette::{Palette, Semantic};
@@ -669,6 +670,102 @@ pub fn audit_layout() -> bool {
                 if page_ok {
                     println!("PASS layout {name}{suffix}: {} text fields stay apart", fields.len());
                 }
+                // M6: the style editor is taller than its scroll view, so
+                // also audit the bottom of the editor (species trait chips +
+                // genome sliders) where those controls are visible.
+                if name == "workshop-style" {
+                    let doc_h = hub.ivars().styleDoc.frame().size.height;
+                    let clip_h = hub.ivars().styleScroll.contentSize().height;
+                    if doc_h > clip_h + 4.0 {
+                        hub.ivars().styleDoc.scrollPoint(NSPoint::new(0.0, 0.0));
+                        let mut bottom = Vec::new();
+                        collect_visible_text(&root, &root, &mut bottom);
+                        let mut bottom_ok = true;
+                        for i in 0..bottom.len() {
+                            for j in (i + 1)..bottom.len() {
+                                if rects_overlap(bottom[i].1, bottom[j].1) {
+                                    println!(
+                                        "FAIL layout {name}{suffix} bottom: \"{}\" overlaps \"{}\"",
+                                        bottom[i].0, bottom[j].0
+                                    );
+                                    bottom_ok = false;
+                                    ok = false;
+                                }
+                            }
+                        }
+                        if bottom_ok {
+                            println!(
+                                "PASS layout {name}{suffix} bottom: {} text fields stay apart",
+                                bottom.len()
+                            );
+                        }
+                        scroll_doc_to_top(&hub.ivars().styleScroll);
+                    }
+                    // M6: expanded action picker (all 21 acts) plus the
+                    // declared reaction preview row must stay on-screen and
+                    // not overlap each other or the tool buttons.
+                    hub.ivars().state.borrow_mut().moreActs = true;
+                    hub.refresh();
+                    hub.layout();
+                    let root = hub.ivars().root.clone();
+                    let rb = root.bounds();
+                    let mut rects: Vec<(String, NSRect)> = Vec::new();
+                    for (i, b) in hub
+                        .ivars()
+                        .workshopActButtons
+                        .iter()
+                        .chain(hub.ivars().reactionButtons.iter())
+                        .enumerate()
+                    {
+                        if b.isHidden() {
+                            continue;
+                        }
+                        let r = b.convertRect_toView(b.bounds(), Some(&root));
+                        if intersect_rect(r, rb).is_none() {
+                            println!("FAIL layout {name}{suffix} expanded: button {i} is off-screen");
+                            ok = false;
+                        }
+                        rects.push((format!("button{i}"), r));
+                    }
+                    for (i, b) in hub.ivars().reactionButtons.iter().enumerate() {
+                        if b.isHidden() {
+                            println!("FAIL layout {name}{suffix} expanded: reaction button {i} hidden");
+                            ok = false;
+                        }
+                    }
+                    let extra_btns: [(&str, &Retained<NSButton>); 4] = [
+                        ("moreActs", &hub.ivars().ux.moreActs),
+                        ("workshopBones", &hub.ivars().workshopBones),
+                        ("styleTab", &hub.ivars().styleTab),
+                        ("cursorTab", &hub.ivars().cursorTab),
+                    ];
+                    for (label, b) in extra_btns {
+                        let r = b.convertRect_toView(b.bounds(), Some(&root));
+                        rects.push((label.to_string(), r));
+                    }
+                    let mut overlap = false;
+                    for i in 0..rects.len() {
+                        for j in (i + 1)..rects.len() {
+                            if rects_overlap(rects[i].1, rects[j].1) {
+                                println!(
+                                    "FAIL layout {name}{suffix} expanded: {} overlaps {}",
+                                    rects[i].0, rects[j].0
+                                );
+                                overlap = true;
+                                ok = false;
+                            }
+                        }
+                    }
+                    if !overlap {
+                        println!(
+                            "PASS layout {name}{suffix} expanded: {} buttons/reactions stay apart",
+                            rects.len()
+                        );
+                    }
+                    hub.ivars().state.borrow_mut().moreActs = false;
+                    hub.refresh();
+                    hub.layout();
+                }
             }
         }
     });
@@ -1232,7 +1329,7 @@ define_class!(
                 let dt = if studio_ux::reduce_motion() { dt * 0.35 } else { dt };
                 a.step(dt as f32);
             }
-            let style = {
+            let mut style = {
                 let st = self.ivars().state.borrow();
                 if st.compare {
                     st.baseline.clone().unwrap_or_else(|| self.ivars().model.borrow().current.clone())
@@ -1240,6 +1337,7 @@ define_class!(
                     self.ivars().model.borrow().current.clone()
                 }
             };
+            style.apply_genome_preview();
             self.ivars().cat.render(&mut a, &style, bones);
         }
     }
@@ -1424,6 +1522,7 @@ struct HubIvars {
     pointerSpeedLabel: Retained<NSTextField>,
     cursorVolSlider: Retained<NSSlider>,
     workshopActButtons: Vec<Retained<NSButton>>,
+    reactionButtons: Vec<Retained<NSButton>>,
     styleTab: Retained<NSButton>,
     cursorTab: Retained<NSButton>,
     pointerStepButtons: Vec<Retained<NSButton>>,
@@ -1947,6 +2046,30 @@ define_class!(
             }
         }
 
+        #[unsafe(method(workshopReaction:))]
+        fn workshopReaction(&self, sender: &NSButton) {
+            let idx = sender.tag() as usize;
+            let animal = self.ivars().model.borrow().current.animal;
+            let Some(def) = registry::lookup(animal) else { return };
+            let Some(r) = def.motion.reactions.get(idx).copied() else { return };
+            // Run the reaction through the kernel motion stack so the preview
+            // always reflects the declared reaction entry.
+            let mut stack = crate::kernel::motion_stack::MotionStack::new(def);
+            let fired = stack.react(r.trigger, 1.0).unwrap_or(r.name);
+            let act = match r.trigger {
+                "click" => Act::LeftPaw,
+                "scroll" => Act::ScrollStretch,
+                "toy" => Act::BothPaws,
+                "ledge" => Act::Stretch,
+                _ => Act::Idle,
+            };
+            self.ivars().state.borrow_mut().workshopAct = act;
+            self.ivars().stage.ivars().anim.borrow_mut().play(act, true);
+            self.ivars().model.borrow().sound(act);
+            self.toast(&format!("已预览反应 {} · 触发 {}", fired, r.trigger));
+            self.refresh();
+        }
+
         #[unsafe(method(nameChanged:))]
         fn nameChanged(&self, sender: &NSTextField) {
             let v = sender.stringValue().to_string();
@@ -1990,6 +2113,9 @@ define_class!(
                         s.word = a.call_in(&lang);
                     }
                     s.animal = a;
+                    if old != a {
+                        s.genome.clear();
+                    }
                     if a == Animal::Fox { s.fluff = 2.4; } else if old == Animal::Fox { s.fluff = 1.0; }
                     s.tail_kind = TailKind::Auto;
                     s.crest = Crest::Auto;
@@ -2048,7 +2174,19 @@ define_class!(
 
         #[unsafe(method(styleSlider:))]
         fn styleSlider(&self, sender: &NSSlider) {
-            let v = sender.doubleValue() as f32;
+            let mut v = sender.doubleValue() as f32;
+            if sender.tag() >= 100 {
+                let idx = (sender.tag() - 100) as usize;
+                let animal = self.ivars().model.borrow().current.animal;
+                if let Some(p) = registry::lookup(animal)
+                    .and_then(|d| d.morphology.genome.get(idx))
+                    .copied()
+                {
+                    v = v.clamp(p.min, p.max);
+                    self.ivars().model.borrow_mut().edit(|s| s.set_genome_value(p.name, v));
+                    sender.setDoubleValue(v as f64);
+                }
+            }
             match sender.tag() {
                 1 => self.ivars().model.borrow_mut().edit(|s| s.eye_size = v),
                 2 => self.ivars().model.borrow_mut().edit(|s| s.pupil_size = v),
@@ -2791,6 +2929,11 @@ impl Hub {
                         push_view(&mut owned, b);
                     }
                 }
+                for b in &self.ivars().reactionButtons {
+                    if !b.isHidden() {
+                        push_view(&mut owned, b);
+                    }
+                }
                 push_view(&mut owned, &self.ivars().styleTab);
                 push_view(&mut owned, &self.ivars().cursorTab);
                 if sub == 0 {
@@ -3287,6 +3430,22 @@ impl Hub {
                 Act::FEATURED.get(b.tag() as usize).copied()
             };
             paint_pill(b, act == Some(st.workshopAct), false);
+        }
+        let reactions: &'static [crate::kernel::motion::ReactionDef] = registry::lookup(m.current.animal)
+            .map(|d| d.motion.reactions)
+            .unwrap_or(&[]);
+        for (i, b) in self.ivars().reactionButtons.iter().enumerate() {
+            if let Some(r) = reactions.get(i) {
+                b.setTitle(&NSString::from_str(&format!("{}反应", studio_ux::trigger_zh(r.trigger))));
+                b.setToolTip(Some(&NSString::from_str(&format!(
+                    "{} · {} · {:.2}s · 强度 {:.1}",
+                    r.name, r.trigger, r.duration, r.strength
+                ))));
+                paint_pill(b, false, false);
+                b.setHidden(!st.moreActs);
+            } else {
+                b.setHidden(true);
+            }
         }
         drop(st);
         drop(m);
@@ -3993,7 +4152,8 @@ impl Hub {
         let left_need = hint_w + 8.0 + heading_w + 8.0 + reset_w + 6.0 + compare_w;
         let right_need = more_w + 8.0 + bones_w;
         let hint_rows = if stage_w >= left_need + 12.0 + right_need { 1.0 } else { 2.0 };
-        let footer_h = hint_rows * 30.0 + 8.0 + act_rows * 30.0;
+        let react_rows = if more { 1.0 } else { 0.0 };
+        let footer_h = hint_rows * 30.0 + 8.0 + (act_rows + react_rows) * 30.0;
         // Stacked pages share one column. Budget preview, actions and editor
         // from the space above the gallery so the stage cannot climb off the
         // top of a minimum-size window.
@@ -4038,6 +4198,26 @@ impl Hub {
             b.setFrame(rect(
                 pad + col * act_w,
                 act_top - (row + 1.0) * 30.0,
+                (act_w - 6.0).max(52.0),
+                26.0,
+            ));
+        }
+        let react_font = NSFont::systemFontOfSize(11.0);
+        for (i, b) in self.ivars().reactionButtons.iter().enumerate() {
+            if !more || b.isHidden() {
+                b.setHidden(true);
+                continue;
+            }
+            b.setHidden(false);
+            b.setFont(Some(&react_font));
+            if let Some(cell) = b.cell() {
+                cell.setWraps(false);
+                cell.setUsesSingleLineMode(true);
+            }
+            let col = (i as f64) % act_cols;
+            b.setFrame(rect(
+                pad + col * act_w,
+                act_top - (act_rows + 1.0) * 30.0,
                 (act_w - 6.0).max(52.0),
                 26.0,
             ));
@@ -4609,8 +4789,8 @@ impl Hub {
     fn rebuild_style_editor(&self) {
         let s = self.ivars().model.borrow().current.clone();
         let sig = format!(
-            "{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}",
-            s.id, s.animal, s.pattern, s.tail_kind, s.crest, s.accessory, s.image_file.clone().unwrap_or_default()
+            "{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}",
+            s.id, s.animal, s.pattern, s.tail_kind, s.crest, s.accessory, s.image_file.clone().unwrap_or_default(), s.genome
         );
         if *self.ivars().editorSig.borrow() == sig {
             return;
@@ -5014,6 +5194,53 @@ impl Hub {
         };
         host.addSubview(&powerPop);
         y -= 28.0;
+
+        // M6: species trait chips derived from the declarative species
+        // profile (not hardcoded per species), and the declared kernel genome
+        // parameters for the current species.
+        let profile = content::profile_for(s.animal);
+        add_title(host, "物种特征", y);
+        y -= 26.0;
+        let mut traits: Vec<String> = vec![
+            studio_ux::aspect_zh(profile.aspect).to_string(),
+            studio_ux::gait_zh(profile.gait).to_string(),
+            studio_ux::ears_zh(profile.ears).to_string(),
+            studio_ux::zh(profile.tail.label()).to_string(),
+            studio_ux::zh(profile.pattern.label()).to_string(),
+        ];
+        for e in content::EXTRA_ALL {
+            if profile.has_extra(e) {
+                traits.push(studio_ux::extra_zh(e).to_string());
+            }
+        }
+        let mut chip_x = 8.0;
+        for t in traits.iter().take(16) {
+            let w = chip_width(t);
+            let chip = label(t, 11.0, TG::secondary(), false);
+            tag_view(&chip, "tg-chip");
+            chip.setWantsLayer(true);
+            if let Some(layer) = chip.layer() {
+                layer.setCornerRadius(9.0);
+                layer.setBackgroundColor(Some(&rgb(TG::bgOver()).CGColor()));
+            }
+            chip.setFrame(rect(chip_x, y, w, 20.0));
+            host.addSubview(&chip);
+            chip_x += w + 6.0;
+        }
+        y -= 28.0;
+
+        let genome_params = registry::lookup(s.animal)
+            .map(|d| d.morphology.genome)
+            .unwrap_or(&[]);
+        if !genome_params.is_empty() {
+            add_title(host, &format!("内核基因组 · {} 项", genome_params.len()), y);
+            y -= 26.0;
+            for (i, p) in genome_params.iter().enumerate() {
+                let v = s.genome_value(p.name, p.default).clamp(p.min, p.max);
+                add_slider(host, p.name, 100 + i as isize, p.min as f64, p.max as f64, v, y);
+                y -= 28.0;
+            }
+        }
         let _ = y;
         compact_host(host, host.frame().size.width.max(280.0));
     }
@@ -5342,6 +5569,13 @@ pub fn open_control_center(model: ModelRef, overlay: Rc<Overlay>) -> Retained<NS
         b.setHidden(true);
         workshop.addSubview(&b);
         workshopActButtons.push(b);
+    }
+    let mut reactionButtons = Vec::new();
+    for i in 0..4 {
+        let b = pill("反应预览", i as isize, target, sel!(workshopReaction:));
+        b.setHidden(true);
+        workshop.addSubview(&b);
+        reactionButtons.push(b);
     }
     let rotateHint = label("拖拽旋转朝向", 11.0, TG::secondary(), false);
     rotateHint.setFrame(rect(16.0, 400.0, 120.0, 16.0));
@@ -5930,6 +6164,7 @@ pub fn open_control_center(model: ModelRef, overlay: Rc<Overlay>) -> Retained<NS
         pointerSpeedLabel,
         cursorVolSlider,
         workshopActButtons,
+        reactionButtons,
         styleTab,
         cursorTab,
         pointerStepButtons,
@@ -6619,6 +6854,27 @@ fn layout_picture_row(row: &NSView, w: f64) {
 }
 
 /// Restacks a style editor block so every row uses the same gap and fills the width.
+fn is_chip_group(group: &[Retained<NSView>]) -> bool {
+    group.iter().any(|v| view_role(v) == "tg-chip")
+}
+
+fn chip_flow(group: &[Retained<NSView>], width: f64) -> (f64, Vec<(f64, f64, f64)>) {
+    let avail = (width - 16.0).max(80.0);
+    let mut x = 8.0;
+    let mut row = 0.0;
+    let mut out = Vec::new();
+    for v in group {
+        let w = v.frame().size.width.clamp(40.0, avail);
+        if x > 8.5 && x + w > width - 8.0 + 0.5 {
+            x = 8.0;
+            row += 1.0;
+        }
+        out.push((x, row, w));
+        x += w + 6.0;
+    }
+    ((row + 1.0) * 24.0 - 4.0, out)
+}
+
 fn compact_host(host: &NSView, width: f64) -> f64 {
     let subs = host.subviews().to_vec();
     if subs.is_empty() {
@@ -6649,7 +6905,7 @@ fn compact_host(host: &NSView, width: f64) -> f64 {
         if i > 0 {
             content += if title { 12.0 } else { gap };
         }
-        content += group_height(group);
+        content += group_height(group, width);
     }
     content += pad;
     host.setFrame(rect(0.0, host.frame().origin.y, width, content));
@@ -6659,7 +6915,7 @@ fn compact_host(host: &NSView, width: f64) -> f64 {
         if i > 0 {
             top -= if title { 12.0 } else { gap };
         }
-        let gh = group_height(group);
+        let gh = group_height(group, width);
         let y = top - gh;
         stretch_style_group(group, width, y, gh);
         top -= gh;
@@ -6667,7 +6923,10 @@ fn compact_host(host: &NSView, width: f64) -> f64 {
     content
 }
 
-fn group_height(group: &[Retained<NSView>]) -> f64 {
+fn group_height(group: &[Retained<NSView>], width: f64) -> f64 {
+    if is_chip_group(group) {
+        return chip_flow(group, width).0.max(20.0);
+    }
     if let Some(note) = group.iter().find(|v| view_role(v) == "tg-note") {
         if let Some(field) = note.downcast_ref::<NSTextField>() {
             return wrapped_text_height(field, note.frame().size.width.max(80.0)).max(18.0);
@@ -6682,6 +6941,13 @@ fn group_height(group: &[Retained<NSView>]) -> f64 {
 }
 
 fn stretch_style_group(group: &[Retained<NSView>], width: f64, y: f64, gh: f64) {
+    if is_chip_group(group) {
+        let (_, pos) = chip_flow(group, width);
+        for (view, (x, row, w)) in group.iter().zip(pos.into_iter()) {
+            view.setFrame(rect(x, y + gh - 20.0 - row * 24.0, w, 20.0));
+        }
+        return;
+    }
     let popup_x = group.iter().find_map(|v| {
         v.downcast_ref::<NSPopUpButton>().map(|p| p.frame().origin.x.max(70.0))
     });

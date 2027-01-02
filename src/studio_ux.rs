@@ -521,4 +521,96 @@ fn color_hex(c: &NSColor) -> String {
     )
 }
 
+/// Short Chinese label for a species profile extra (used by the trait chips).
+pub fn extra_zh(e: crate::species::Extra) -> &'static str {
+    use crate::species::Extra::*;
+    match e {
+        Trunk => "象鼻",
+        Hump => "驼峰",
+        Mane => "鬃毛",
+        Ruff => "颈毛",
+        Antlers => "鹿角",
+        BigEars => "大耳",
+        Shell => "甲壳",
+        Whiskers => "胡须",
+        Tusks => "獠牙",
+        Crest => "冠羽",
+        Lure => "发光诱饵",
+        Webbed => "蹼足",
+        Pouches => "育儿袋",
+        ForkedTail => "分叉尾",
+        PointedWings => "尖翼",
+        Horns => "角",
+        RhinoHorn => "犀角",
+        Beard => "山羊胡",
+        Wool => "羊毛",
+        FlatBill => "扁喙",
+        HookedBeak => "钩喙",
+        HugeBill => "大喙",
+        BentBill => "弯喙",
+        LongBeak => "长喙",
+        FanTail => "扇尾",
+        Claws => "螯爪",
+        Stinger => "尾刺",
+        Limbless => "无肢",
+        Upright => "直立",
+        Ridges => "背脊",
+        TwoToes => "两趾",
+    }
+}
 
+pub fn aspect_zh(a: crate::species::Aspect) -> &'static str {
+    use crate::species::Aspect::*;
+    match a {
+        Quadruped => "四足",
+        Bird => "鸟类",
+        Fish => "鱼类",
+        Serpent => "蛇形",
+        Arachnid => "蛛形",
+        Insect => "昆虫",
+        Cetacean => "鲸类",
+        Cephalopod => "头足",
+        Jelly => "水母",
+    }
+}
+
+pub fn gait_zh(g: crate::species::Gait) -> &'static str {
+    use crate::species::Gait::*;
+    match g {
+        Walk => "步行",
+        Trot => "小跑",
+        Scamper => "疾窜",
+        Waddle => "摇摆",
+        Slither => "滑行",
+        Scuttle => "爬行",
+        Flutter => "拍翅",
+        Pulse => "脉动",
+        Swim => "游动",
+        Hop => "跳跃",
+    }
+}
+
+pub fn ears_zh(e: crate::species::EarShape) -> &'static str {
+    use crate::species::EarShape::*;
+    match e {
+        Pointy => "尖耳",
+        Round => "圆耳",
+        Long => "长耳",
+        Floppy => "垂耳",
+        Tiny => "小耳",
+        Tufted => "簇耳",
+        BigEars => "大耳",
+        None => "无耳",
+    }
+}
+
+/// Chinese name for a kernel reaction trigger.
+pub fn trigger_zh(trigger: &str) -> &'static str {
+    match trigger {
+        "click" => "点击",
+        "scroll" => "滚轮",
+        "toy" => "玩具",
+        "ledge" => "窗沿",
+        _ => "互动",
+    }
+}

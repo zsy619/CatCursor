@@ -16,6 +16,16 @@ use super::motion::{GaitDef, MotionDef, ReactionDef, SignatureWeight};
 use super::registry::SpeciesDef;
 use super::skeleton::{BoneDef, ChainDef, ChainKind, SkeletonDef};
 
+/// All 31 declared species extras, in declaration order.
+pub const EXTRA_ALL: [Extra; 31] = [
+    Extra::Trunk, Extra::Hump, Extra::Mane, Extra::Ruff, Extra::Antlers, Extra::BigEars,
+    Extra::Shell, Extra::Whiskers, Extra::Tusks, Extra::Crest, Extra::Lure, Extra::Webbed,
+    Extra::Pouches, Extra::ForkedTail, Extra::PointedWings, Extra::Horns, Extra::RhinoHorn,
+    Extra::Beard, Extra::Wool, Extra::FlatBill, Extra::HookedBeak, Extra::HugeBill,
+    Extra::BentBill, Extra::LongBeak, Extra::FanTail, Extra::Claws, Extra::Stinger,
+    Extra::Limbless, Extra::Upright, Extra::Ridges, Extra::TwoToes,
+];
+
 fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }

@@ -7,14 +7,19 @@
   Mechanism (`tab 2`), 帧动画表 / Sprite Sheet (`tab 3`).
 - Playground: live pet preview, size/speed/opacity/volume controls, toy
   buttons, pause/skeleton shortcuts, character quick actions.
-- Make Your Own: appearance sliders (fur, pattern, ears, tail, etc.), random
+- Make Your Own: appearance sliders (fur, pattern, ears, tail, etc.), M6
+  species trait chips and a scrollable kernel genome section (12 declared
+  morphology parameters per species, persisted in styles.json), random
   surprise, save/overwrite/delete custom styles, export/import picture
   stickers; cursor sub-tab: pointer size/colour/speed switches and sliders,
   follow distance/smoothing/speed/sleep wait, multi-pet count 1–4 and names.
 - Mechanism: joint/bone overlay, action playback, mechanism notes.
 - Sprite Sheet: frame grid with jump-to-frame, transparent PNG export.
+- Expanded 更多动作 picker: all 21 acts plus 4 reaction-preview buttons
+  (`click`/`scroll`/`toy`/`ledge`) from the species' declared kernel reactions.
 - Layout audit: no overlapping text fields on any page at 1100×760 and
-  980×700.
+  980×700, plus the scrolled style-editor bottom and the expanded action /
+  reaction grid; runs in an isolated `CATCURSOR_DIR`.
 
 ## How to get to it (user POV)
 

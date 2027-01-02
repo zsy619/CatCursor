@@ -562,11 +562,49 @@ pub fn logic() -> bool {
             list.len() == 1
                 && list[0].id == "legacy"
                 && list[0].animal == Animal::Cat
-                && list[0].tail_kind == TailKind::Auto,
+                && list[0].tail_kind == TailKind::Auto
+                && list[0].genome.is_empty(),
             "",
         ),
         Err(_) => check(&mut ok, "an older saved style still loads", false, ""),
     }
+
+    // M6 genome persistence: values round-trip, old files default to empty,
+    // and a newer file with an unknown extra key still loads.
+    let mut with_genome = Style::default();
+    with_genome.set_genome_value("head_scale", 1.23);
+    with_genome.set_genome_value("tail_length", 0.8);
+    let genome_text = serde_json::to_string(&with_genome).unwrap_or_default();
+    let genome_back: Option<Style> = serde_json::from_str(&genome_text).ok();
+    check(
+        &mut ok,
+        "genome values round trip through styles.json",
+        genome_back.as_ref() == Some(&with_genome)
+            && genome_text.contains("\"genome\"")
+            && genome_back
+                .map(|s| (s.genome_value("head_scale", 1.0) - 1.23).abs() < 1e-5)
+                .unwrap_or(false),
+        "",
+    );
+    let future = "{\"id\":\"future\",\"name\":\"Future\",\"genome\":{\"head_scale\":1.1},\"futureField\":42}";
+    match serde_json::from_str::<Style>(future) {
+        Ok(st) => check(
+            &mut ok,
+            "a newer style with unknown keys still loads",
+            (st.genome_value("head_scale", 1.0) - 1.1).abs() < 1e-5
+                && st.genome_value("missing_param", 2.5) == 2.5,
+            "",
+        ),
+        Err(_) => check(&mut ok, "a newer style with unknown keys still loads", false, ""),
+    }
+    let mut overlay = with_genome.clone();
+    overlay.apply_genome_preview();
+    check(
+        &mut ok,
+        "genome preview overlays morphology without mutating stored fields",
+        overlay.head > with_genome.head && with_genome.head == 1.0 && overlay.head <= 1.25,
+        "",
+    );
 
     f = fresh();
     let _ = simulate(0.6, &mut f, &mut |_, _| at(900.0, 500.0));
@@ -604,12 +642,15 @@ pub fn logic() -> bool {
                 && Style::builtins()[1].fur == "F08C2E",
             "",
         );
+        a.edit(|s| s.set_genome_value("head_scale", 1.25));
         a.save();
         let mut b = Model::new();
         check(
             &mut ok,
             "custom style survives a restart",
-            b.custom == a.custom && b.current == a.current,
+            b.custom == a.custom
+                && b.current == a.current
+                && (b.current.genome_value("head_scale", 1.0) - 1.25).abs() < 1e-5,
             "",
         );
         let cur = b.current.clone();

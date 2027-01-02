@@ -49,7 +49,10 @@ run features    $B --features
 run air         $B --air
 run uicheck    $B --uicheck
 run uicolors   $B --uicolors
-run uilayout   $B --uilayout
+# Run the layout audit in an isolated data folder so the instance lock held
+# by a running installed app cannot make the check exit early without auditing.
+rm -rf /tmp/catcursor-uilayout && mkdir -p /tmp/catcursor-uilayout
+run uilayout   env CATCURSOR_DIR=/tmp/catcursor-uilayout $B --uilayout
 run benchlive  $B --bench-live 20
 # The pointer checks below write to the user's own system preferences and
 # put them back at the end. A run that is interrupted in between leaves the

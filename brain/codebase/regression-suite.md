@@ -42,11 +42,11 @@ so the app bundle must be built first.
 | `air` | every jumping animal leaves the ground |
 | `uicheck` | the palette swaps over as a whole |
 | `uicolors` | the interface takes every colour from the palette |
-| `uilayout` | the control centre lays out without overlapping |
+| `uilayout` | the control centre lays out without overlapping at 1100×760 and 980×700, including the scrolled bottom of the style editor (trait chips + genome sliders) and the expanded 21-act + 4-reaction picker; runs in an isolated `CATCURSOR_DIR` so a running installed app cannot short-circuit it |
 | `bench-live` | a live frame fits in 16.6 ms |
 | `measure` | no character has visible foot slip |
 | `bench` | every character draws inside a frame |
-| `logictest` | 59 follower and model behaviour checks |
+| `logictest` | 62 follower and model behaviour checks (incl. genome round-trip, older/newer `styles.json` compatibility, genome preview overlay) |
 | `dumpmenu` | the status menu builds |
 | `petmouse` | the overlay ignores the mouse |
 | `selftest` | scripted-pointer snapshots |
@@ -67,6 +67,7 @@ run still restores it.
 - A check that needs its own settings gets its own `CATCURSOR_DIR`
   directory under `/tmp`, so a test never touches the real ones.
   → `CATCURSOR_DIR=/tmp/catcursor-logictest <bin> --logictest`
+- `uilayout` also needs an isolated `CATCURSOR_DIR` while an installed app is running: the instance lock would otherwise make it exit 0 silently before the audit timer fires.
 - Checks live in `src/checks/<name>.rs`, one module per check, declared in
   `src/checks.rs`.
 

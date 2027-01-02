@@ -3,6 +3,8 @@
 //! Ported from `Sources/Style.swift`.
 
 use crate::species::{AnimalGroup, SpeciesProfile};
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
@@ -480,6 +482,10 @@ pub struct Style {
     pub crest: Crest,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_override: Option<AnimalGroup>,
+    /// Per-character kernel genome values, keyed by the declared genome
+    /// parameter name. Optional so older and newer files stay compatible.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub genome: BTreeMap<String, f32>,
 }
 
 impl Default for Style {
@@ -516,11 +522,58 @@ impl Default for Style {
             tail_kind: TailKind::Auto,
             crest: Crest::Auto,
             group_override: None,
+            genome: BTreeMap::new(),
         }
     }
 }
 
 impl Style {
+    /// A stored kernel genome parameter, or the declared default.
+    pub fn genome_value(&self, name: &str, default: f32) -> f32 {
+        self.genome
+            .get(name)
+            .copied()
+            .filter(|v| v.is_finite())
+            .unwrap_or(default)
+    }
+
+    /// Stores a genome parameter (non-finite values are ignored).
+    pub fn set_genome_value(&mut self, name: &str, value: f32) {
+        if value.is_finite() {
+            self.genome.insert(name.to_string(), value);
+        }
+    }
+
+    /// Applies the stored genome parameters on top of the legacy preview
+    /// fields for the lanes the legacy rig can show (head, ears, tail, chub,
+    /// eye size, fluff). Stored Style fields are untouched.
+    pub fn apply_genome_preview(&mut self) {
+        let g = |name: &str, lo: f32, hi: f32| {
+            self.genome
+                .get(name)
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(1.0)
+                .clamp(lo, hi)
+        };
+        let (head, ears, tail, chub, eye, fluff) = (
+            g("head_scale", 0.7, 1.4),
+            g("ear_scale", 0.5, 1.8),
+            g("tail_length", 0.5, 1.6),
+            g("chub", 0.7, 1.6),
+            g("eye_size", 0.6, 1.4),
+            g("tail_fluff", 0.0, 3.0),
+        );
+        self.head = (self.head * head).clamp(0.8, 1.25);
+        self.ears = (self.ears * ears).clamp(0.5, 1.5);
+        self.tail = (self.tail * tail).clamp(0.4, 1.3);
+        self.chub = (self.chub * chub).clamp(0.8, 1.35);
+        self.eye_size = (self.eye_size * eye).clamp(0.8, 1.25);
+        if fluff > 0.0 {
+            self.fluff = (self.fluff * fluff).clamp(0.8, 3.0);
+        }
+    }
+
     /// The built-in styles.
     pub fn builtins() -> &'static Vec<Style> {
         builtins()

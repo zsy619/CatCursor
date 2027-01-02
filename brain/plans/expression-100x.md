@@ -882,3 +882,71 @@ rig's manual `ordered_extras` branches are not deleted yet; `features` /
 renderer to the kernel primitive stream, incrementally exposing the new
 capsule/motion controls in the control centre, and removing the dead legacy
 branches belong to the UI/live flip milestone (M6).
+
+### 2027-01-02 — M6 UI incremental exposure + persistence + final verification (implemented)
+
+**UI exposure inside the four existing tabs (`src/studio.rs`, `studio_ux.rs`,
+`style.rs`):**
+- 捏脸工坊 adds **species trait chips** generated from
+  `content::profile_for(animal)` (aspect, gait, ear shape, tail kind, pattern
+  and all declared `Extra` traits in Chinese; no per-species hardcoding) and a
+  scrollable **内核基因组** section generated from
+  `registry::lookup(animal).morphology.genome` — one slider per declared
+  `ParamDef` (12 for most species, 8 for octopus), clamped to declared
+  min/max, tagged 100+i so the existing `styleSlider:` handler persists
+  values into `Style.genome`. Trait chips wrap through a flow layout in
+  `compact_host` (`tg-chip` role), keeping the existing scroll editor.
+- 捏脸工坊's 更多动作 picker now shows **all 21 acts** plus a **reaction
+  preview row**: four buttons generated from the species' declared
+  `motion.reactions` (click / scroll / toy / ledge → 点击/滚轮/玩具/窗沿反应),
+  each running `MotionStack::react(trigger, 1.0)` and playing the mapped act
+  with sound and a toast. Footer height and tab order include the reaction
+  row.
+- Preview: `Style::apply_genome_preview()` overlays stored genome values onto
+  the legacy preview fields (head/ears/tail/chub/eye_size/fluff) without
+  mutating saved fields, so dragging a genome slider visibly changes the
+  stage preview; `pickAnimal` clears genome values when switching species.
+
+**Persistence:** `Style` gained optional `genome: BTreeMap<String, f32>`
+(`#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]` +
+container `serde(default, camelCase)`). Older `styles.json` files load with
+an empty genome; newer files with unknown extra keys still load; genome values
+round-trip and survive a Model restart. Three new `logictest` checks (59 → 62)
+cover genome round-trip, newer-file compatibility and the preview overlay;
+the existing restart check now also asserts the genome survives.
+
+**UI audit hardening:** `--uilayout` now also audits the scrolled bottom of the
+style editor (trait chips + genome sliders: 27 visible text fields at
+1100×760, 15 at 980×700) and the expanded action picker (21 acts + 4
+reactions + 4 tool buttons stay on-screen and non-overlapping at both sizes,
+29 button rectangles). `regress.sh` runs `--uilayout` with an isolated
+`CATCURSOR_DIR=/tmp/catcursor-uilayout` so an installed app holding the
+instance lock can no longer make the audit exit 0 silently.
+
+**Final verification (tested):**
+- `./build.sh` + `./regress.sh` **ALL GREEN (29 checks)**; `logictest` 62
+  checks; `cargo test --release` 23 passed.
+- `--uilayout` 14 `PASS layout …` lines at 1100×760 and 980×700; `--uicheck`
+  (`contrast 6 pairs`, `state 4 control states`, `appearance palette swaps`)
+  and `--uicolors` pass.
+- `--scorecard`: all axis gates met; composite capability volume **26,590.53×**
+  (gate 100×), conservative aggregates axis geometric mean **30.90×**,
+  weighted arithmetic **46.10×** (A volume 70,104×, B 443,406.7×, C 640×,
+  D 1,507×; every submetric ≥ 10×).
+- Evidence bundle: `.verification/evidence/2027-01-02-m6/` (regress.log,
+  scorecard.log, contentcheck.log, renderregistry.log, logictest.log,
+  uilayout.log, uicheck.log, uicolors.log, control-centre-m6.png,
+  snapstudio.log).
+- `--system` (pointer color/speed/image/size; writes
+  `com.apple.universalaccess`) was **not run** because the user's installed
+  `/Applications/CatCursor.app` (pid 89275) is running and the standing rule
+  is never to kill it or race its pointer preferences. `--measure summary`
+  and `--bench 40` ran in the plain fence and passed.
+
+**Honest remaining gap:** the desktop pet is still drawn through the legacy
+`buildRig` compatibility adapter, so the old rig's manual `ordered_extras`
+branches and the legacy `features`/`framingcheck`/`anatomy` measurements are
+still in place; switching the live overlay renderer to the kernel primitive
+stream and deleting those branches is a separate, larger renderer flip that
+would change the visual output and is not part of the M6 exit gate (the
+kernel path is fully exercised by `--renderregistry` and `--bench-live`).
