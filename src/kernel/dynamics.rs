@@ -48,6 +48,11 @@ pub fn spring_params(kind: ChainKind) -> Option<SpringParams> {
         ChainKind::Tentacle => Some(SpringParams { stiffness: 210.0, damping: 9.0, gain: 0.0010, limit: 0.8 }),
         ChainKind::Wing => Some(SpringParams { stiffness: 520.0, damping: 13.0, gain: 0.0016, limit: 0.8 }),
         ChainKind::Fin => Some(SpringParams { stiffness: 260.0, damping: 10.0, gain: 0.0013, limit: 0.8 }),
+        ChainKind::Antenna => Some(SpringParams { stiffness: 700.0, damping: 16.0, gain: 0.0007, limit: 0.65 }),
+        ChainKind::Trunk => Some(SpringParams { stiffness: 240.0, damping: 10.0, gain: 0.0014, limit: 0.85 }),
+        ChainKind::Mane => Some(SpringParams { stiffness: 480.0, damping: 14.0, gain: 0.0011, limit: 0.75 }),
+        ChainKind::Whisker => Some(SpringParams { stiffness: 820.0, damping: 18.0, gain: 0.0006, limit: 0.6 }),
+        ChainKind::Plume => Some(SpringParams { stiffness: 300.0, damping: 10.0, gain: 0.0014, limit: 0.9 }),
         _ => None,
     }
 }

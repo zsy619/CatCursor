@@ -18,6 +18,7 @@ pub mod contactcheck;
 pub mod blendcheck;
 pub mod scorecard;
 pub mod secondarycheck;
+pub mod contentcheck;
 pub mod skeletoncheck;
 pub mod rangeofmotion;
 pub mod renderbench;

@@ -800,6 +800,44 @@ fn evaluate_target(
                     add_rot(&mut pose, bi, V3(0.0, 0.4 * amp * a.cos(), amp * a.sin()));
                 }
             }
+            ChainKind::Antenna => {
+                let amp = sig(def, "antenna_sway", 0.32) * wave_gain * 0.7;
+                for (seg, &bi) in chain.bones.iter().enumerate() {
+                    let a = time * 6.0 + ci as f32 * 0.9 - seg as f32 * 0.4;
+                    add_rot(&mut pose, bi, V3(0.0, 0.25 * amp * a.cos(), amp * a.sin()));
+                }
+            }
+            ChainKind::Trunk => {
+                let amp = sig(def, "trunk_sway", 0.35) * wave_gain * 0.6;
+                for (seg, &bi) in chain.bones.iter().enumerate() {
+                    let k = 0.4 + 0.6 * (seg as f32 + 1.0) / n;
+                    let a = time * 2.6 + ci as f32 * 0.7 - seg as f32 * 0.45;
+                    add_rot(&mut pose, bi, V3(amp * a.sin() * k, 0.3 * amp * a.cos() * k, 0.0));
+                }
+            }
+            ChainKind::Mane => {
+                let amp = sig(def, "mane_wave", 0.38) * wave_gain * 0.7;
+                for (seg, &bi) in chain.bones.iter().enumerate() {
+                    let k = 0.5 + 0.5 * (seg as f32 + 1.0) / n;
+                    let a = time * 4.2 + ci as f32 * 0.8 - seg as f32 * 0.5;
+                    add_rot(&mut pose, bi, V3(0.0, 0.3 * amp * a.cos() * k, amp * a.sin() * k));
+                }
+            }
+            ChainKind::Whisker => {
+                let amp = sig(def, "whisker_twitch", 0.35) * wave_gain * 0.7;
+                for (seg, &bi) in chain.bones.iter().enumerate() {
+                    let a = time * 9.0 + ci as f32 * 1.1 - seg as f32 * 0.6;
+                    add_rot(&mut pose, bi, V3(0.0, amp * a.sin(), 0.2 * amp * a.cos()));
+                }
+            }
+            ChainKind::Plume => {
+                let amp = sig(def, "plume_sway", 0.4) * wave_gain * 0.8;
+                for (seg, &bi) in chain.bones.iter().enumerate() {
+                    let k = 0.4 + 0.6 * (seg as f32 + 1.0) / n;
+                    let a = time * 3.6 + ci as f32 * 0.9 - seg as f32 * 0.45;
+                    add_rot(&mut pose, bi, V3(0.0, 0.35 * amp * a.cos() * k, amp * a.sin() * k));
+                }
+            }
             ChainKind::Spine if matches!(arch, Archetype::Aquatic | Archetype::Serpent) => {
                 let base = sig(def, "spine_wave", if arch == Archetype::Serpent { 0.28 } else { 0.2 })
                     * wave_gain;

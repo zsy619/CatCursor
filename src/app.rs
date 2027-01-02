@@ -157,6 +157,9 @@ pub fn run_tools(args: &[String]) -> Option<i32> {
     if has_flag(args, "--renderregistry") {
         return Some(check_code(crate::checks::renderregistry::run()));
     }
+    if has_flag(args, "--contentcheck") {
+        return Some(check_code(crate::checks::contentcheck::run()));
+    }
     if has_flag(args, "--pointercolor") {
         return Some(check_code(crate::checks::pointercolor::run()));
     }

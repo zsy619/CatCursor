@@ -70,9 +70,10 @@ What each file owns. The tree is Rust only; the Swift original is gone.
 - `src/kernel/compat.rs` — projects legacy `Pose` ↔ `SkeletonPose` for shadow comparison; the legacy renderer still draws.
 - `src/kernel/ik.rs` — analytic planar two-bone IK (`solve_two_bone_planar`, `yaw_angle_for_dir`).
 - `src/kernel/motion_stack.rs` — layered motion stack (context → gait/IK → 21 act templates → signature/secondary waves → cross-fade blend → secondary dynamics); `verify_coverage` backs `--motioncoverage`.
-- `src/kernel/dynamics.rs` — spring-damper secondary chains (`Tail`/`Ear`/`Tentacle`/`Wing`/`Fin`), root-accel/turn driver, event impulses, fixed substeps stable at 15–120 fps; backs `--secondarycheck`.
+- `src/kernel/dynamics.rs` — spring-damper secondary chains (10 flexible kinds: `Tail`/`Ear`/`Tentacle`/`Wing`/`Fin`/`Antenna`/`Trunk`/`Mane`/`Whisker`/`Plume`), root-accel/turn driver, event impulses, fixed substeps stable at 15–120 fps; backs `--secondarycheck`.
+- `src/kernel/content.rs` — M5 declarative content for all 82 species: 53 catalog profiles from `species_data` + 28 bespoke rows + Picture → generated skeletons/morphology/motion per body plan (quadruped, biped, bird, fish, cetacean, serpent, arachnid, insect, jellyfish, picture), profile extras backed by chains/bones/attachments; backs `--contentcheck`.
 - `src/kernel/render_model.rs` — M4 render registry: 12 primitive kinds (all implemented in the shader), 10 materials, 15 patterns (14 legacy + 1 new), 540 curated kind×material×pattern recipes, 10 ordered compositing layers (bitmask + detail level packed into `Prim.kind`), plus legacy 29 parts / 14 patterns baselines and shader-text validation; backs `--renderregistry` and the scorecard D axis.
-- Registry species (8): cat, octopus, tiger, rabbit, goose, koi, snake, spider (covers quadruped/biped/aquatic/serpent/arachnid/cephalopod archetypes).
+- Registry species (82): all `Animal::ALL` slots; 8 hand-authored flagships (cat, octopus, tiger, rabbit, goose, koi, snake, spider) + 74 generated from profiles (covers quadruped/biped/aquatic/serpent/arachnid/cephalopod archetypes).
 
 ## Checks
 

@@ -100,6 +100,11 @@ pub enum ChainKind {
     Wing,
     Fin,
     Accessory,
+    Antenna,
+    Trunk,
+    Mane,
+    Whisker,
+    Plume,
 }
 
 impl ChainKind {
@@ -113,6 +118,11 @@ impl ChainKind {
             ChainKind::Wing => "wing",
             ChainKind::Fin => "fin",
             ChainKind::Accessory => "accessory",
+            ChainKind::Antenna => "antenna",
+            ChainKind::Trunk => "trunk",
+            ChainKind::Mane => "mane",
+            ChainKind::Whisker => "whisker",
+            ChainKind::Plume => "plume",
         }
     }
 }

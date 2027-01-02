@@ -4,8 +4,8 @@ Every check is a measurement, not an opinion. `./regress.sh` runs the whole
 fence; `--system` adds the checks that write to the user's own system
 preferences.
 
-A plain `./regress.sh` runs **28 checks** (29 output lines, one of them the
-skip notice for the pointer checks). With `--system` it runs **32**, and
+A plain `./regress.sh` runs **29 checks** (30 output lines, one of them the
+skip notice for the pointer checks). With `--system` it runs **33**, and
 that is the full fence.
 
 ## Running it
@@ -26,12 +26,13 @@ so the app bundle must be built first.
 | `layoutcheck` | the Rust `Prim`/`Uniforms` structs and the Metal shader agree field for field |
 | `framingcheck` | every character is framed correctly in its crop |
 | `anatomy` | every character matches the anatomy of its species |
-| `skeletoncheck` | the M1 kernel registry (cat 24 bones / octopus 101 bones) is acyclic, chains parent-to-child, morphology/motion valid; negative controls reject broken fixtures |
+| `skeletoncheck` | the kernel registry (82 species; max 388 bones / 2,328 DOF jellyfish, 386 chain bones) is acyclic, chains parent-to-child, morphology/motion valid; negative controls reject broken fixtures |
+| `contentcheck` | all 82 `Animal::ALL` slots registered (53 catalog profiles + 28 bespoke rows + Picture), 105/105 built-in characters mapped, 74 generated + 8 flagship definitions, 64 profile-extra declarations backed by bones/chains/attachments; negative control rejects a missing feature marker |
 | `rangeofmotion` | kernel skeletons sweep their limits with finite FK and preserved bone lengths; cat legacy shadow bridge error ≤ 1e-3 |
-| `motioncoverage` | 8 species × 21 acts × 5 contexts = 840 cells of the layered motion stack run finite, within limits and distinct per act |
+| `motioncoverage` | 82 species × 21 acts × 5 contexts = **8,610 cells** of the layered motion stack run finite, within limits and distinct per act |
 | `contactcheck` | planar-footed species plant paws via analytic IK (slip ≤ 0.5 units/s, residual ≤ 0.05), Run has flight phase, Ledge context valid |
 | `blendcheck` | all 21×21 act transitions cross-fade within per-frame continuity thresholds; deterministic replay; hard-cut negative control detected |
-| `secondarycheck` | spring-chain dynamics: 96 links max (octopus), cat tail lag 79 ms, tentacle propagation +11 ms, stable dt 1/15…1/120, impulse decays, NaN/invalid-spring/huge-impulse negative controls |
+| `secondarycheck` | spring-chain dynamics: 384 links max (jellyfish), 10 flexible chain kinds (tail, ear, tentacle, wing, fin, antenna, trunk, mane, whisker, plume), cat tail lag 79 ms, tentacle propagation +11 ms, stable dt 1/15…1/120, impulse decays, NaN/invalid-spring/huge-impulse negative controls |
 | `renderregistry` | render model registry: 12/12 primitive kinds, 10 materials, 15 patterns (14 legacy + 1 new), 540 material×pattern recipes and 10 ordered layers all have shader branches and render visible pixels through Metal; legacy 29 parts / 14 patterns baseline; 8 fault-injection negative controls |
 | `undulate` | every swimming body undulates |
 | `multileg` | the many-legged animals walk in alternating sets |

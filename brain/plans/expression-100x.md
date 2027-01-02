@@ -800,3 +800,85 @@ checks, `--system` 32):**
 `--system` not run while the user's installed app is running. Evidence:
 `scratch/expression-100x/{renderregistry.txt, bench-live-m4.txt,
 scorecard-after.txt, regress-m4.txt}`.
+
+### 2027-01-02 — M5 content migration: all 82 species / 105 characters declarative (implemented)
+
+**New kernel module (`src/kernel/content.rs`):** every `Animal::ALL` slot (82)
+now has a declarative kernel definition. 53 catalog species derive their
+skeleton, morphology and motion from their `SpeciesProfile`
+(`src/species_data.rs`); the 28 bespoke species get explicit profile rows in
+`content.rs`; `Picture` gets a sticker body plan. The 8 M1–M3 flagship
+definitions in `registry.rs` stay hand-authored as the parity reference (cat,
+octopus, tiger, rabbit, goose, koi, snake, spider) and the other 74 are
+generated from ten body plans: quadruped, biped, bird, fish, cetacean, serpent,
+arachnid, insect, jellyfish, picture. `registry::SPECIES` is now a lazy
+`OnceLock` list of 82 (flagships first, then the remaining `Animal::ALL`
+slots).
+
+**Feature-driven declarations:** every profile extra is backed by a real
+bone, chain or attachment (`Trunk`, `Mane`, `Whiskers`, `Beard`, `Crest`,
+`FanTail`, `Lure`, `Horns`, `Antlers`, `RhinoHorn`, `Tusks`, `Shell`, `Hump`,
+`Ridges`, `Stinger`, `ForkedTail`, `Claws`, `Webbed`, `Wool`, `Ruff`,
+`Pouches`, `TwoToes`, `BigEars`, bill shapes, `PointedWings`, `Upright`,
+`Limbless`). Five new flexible chain kinds (`Antenna`, `Trunk`, `Mane`,
+`Whisker`, `Plume`) join `Tail`/`Ear`/`Tentacle`/`Wing`/`Fin` in
+`skeleton.rs`/`dynamics.rs`/`motion_stack.rs`, bringing flexible kinds to
+**10** and giving the wave + spring layers species-specific secondary motion.
+
+**Scale-out highlights:** the jellyfish (`Aspect::Jelly`) carries 16 tentacles
+× 24 segments: **388 bones / 2,328 DOF / 386 chain bones**, 388 parts, 370
+attachments (two bell rims + one nematocyst bead per tentacle segment after
+the base), 12 genome parameters → **vocab 770** and **384 dynamic links**.
+Gait stride/lift scale with each species' leg length, and generated bird legs
+use a 13× leg base with a stride floor of 0.75× so every planar-footed species
+stays away from IK reach singularities; no motion-stack agricultural algorithm
+or regression threshold was relaxed (the swing arc stays `sin^0.6`).
+
+**New check `contentcheck` (wired into `regress.sh`; plain fence now 29
+checks, `--system` 33):**
+- 82/82 `Animal::ALL` slots registered with unique ids; 105/105 built-in
+  characters map to a registered species (82 distinct animals).
+- Definition sources: 53 catalog profiles + 29 bespoke rows incl. Picture =
+  82; 8 hand-authored flagships + 74 generated.
+- 64/64 profile-extra declarations on generated species are backed by
+  bones/chains/attachments.
+- Negative controls: a marker the definition lacks (Trunk on mouse) and a
+  profile/definition mismatch are rejected.
+
+**Full coverage (`--motioncoverage`):** **8,610 / 8,610 cells** (82 species ×
+21 acts × 5 contexts) run finite, in limits and distinct per act; negative
+controls (out-of-limit pose, NaN root) still rejected. Runtime ~0.2 s.
+
+**Scorecard (`--scorecard`, all axes target met):**
+
+| Axis | Submetric | Baseline | Current | Target | Ratio | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | dof | 42 | 2,328 | 600 | 55.43× | OK |
+| A | segments | 5 | 386 | 192 | 77.20× | OK |
+| A | vocab | 47 | 770 | 470 | 16.38× | OK |
+| B | cells | 31 | 8,610 | 8,610 | 277.74× | OK |
+| B | slip | 9.95 | 0.11 | ≤0.5 | 88.10× | OK |
+| B | flight | 5.4% | 98.5% | ≥80% | 18.12× | OK |
+| C | links | 6 | 384 | 60 | 64.00× | OK |
+| C | kinds | 1 | 10 | 10 | 10.00× | OK |
+| D | primkinds | 1 | 12 | 12 | 12.00× | OK |
+| D | recipes | 43 | 540 | 430 | 12.56× | OK |
+| D | layers | 1 | 10 | 10 | 10.00× | OK |
+
+Axis volumes: A 70,104× (geo 41.23×), B 443,406.7× (geo 76.25×), C 640×
+(geo 25.30×), D 1,507× (geo 11.46×). **Composite capability volume
+26,590.53×** (gate 100×); conservative aggregates: axis geometric mean
+**30.90×**, weighted arithmetic **46.10×**.
+
+**Verification:** `./build.sh` and `./regress.sh` **ALL GREEN (29 checks)**;
+`--system` not run while the user's installed app is running. Evidence:
+`scratch/expression-100x/{contentcheck.txt, scorecard-m5.txt,
+regress-m5.txt}`.
+
+**Honest gaps deferred to M6:** the desktop pet is still drawn by the legacy
+`buildRig` compat path (the immutable compatibility contract), so the legacy
+rig's manual `ordered_extras` branches are not deleted yet; `features` /
+`framingcheck` / `anatomy` still test the legacy rig parts. Flipping the live
+renderer to the kernel primitive stream, incrementally exposing the new
+capsule/motion controls in the control centre, and removing the dead legacy
+branches belong to the UI/live flip milestone (M6).

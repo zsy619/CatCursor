@@ -70,7 +70,7 @@ pub fn run() -> bool {
     }
 
     if ok_all && ok == total {
-        println!("PASS motioncoverage: {} cells verified across 8 species", total);
+        println!("PASS motioncoverage: {} cells verified across {} species", total, SPECIES.len());
     } else {
         println!("FAIL motioncoverage: coverage holes found");
     }

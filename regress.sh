@@ -34,6 +34,7 @@ run layoutcheck  $B --layoutcheck
 run framingcheck $B --framingcheck
 run anatomy     $B --anatomy
 run skeletoncheck $B --skeletoncheck
+run contentcheck  $B --contentcheck
 run rangeofmotion $B --rangeofmotion
 run motioncoverage $B --motioncoverage
 run contactcheck $B --contactcheck

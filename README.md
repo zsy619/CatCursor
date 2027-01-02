@@ -228,6 +228,9 @@ open build/CatCursor.app
 # 渲染注册表自检：12 种图元 / 10 种材质 / 15 种花纹 / 540 个配方 / 10 层叠层全部经真实着色器渲染
 ./build/CatCursor.app/Contents/MacOS/CatCursor --renderregistry
 
+# 内容迁移自检：82 个物种 / 105 个角色都有声明式内核定义，物种资料里的特征全部有对应骨架/形态声明
+./build/CatCursor.app/Contents/MacOS/CatCursor --contentcheck
+
 # 调试渲染
 ./build/CatCursor.app/Contents/MacOS/CatCursor --thumb 老虎 out.png   # 画廊缩略图取景
 ./build/CatCursor.app/Contents/MacOS/CatCursor --views 老虎 out.png   # 四视图

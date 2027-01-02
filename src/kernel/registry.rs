@@ -5,6 +5,8 @@
 //! shadow mode against the legacy pipeline. Later milestones add the other
 //! species rows.
 
+use std::sync::OnceLock;
+
 use crate::style::Animal;
 
 use super::morphology::{
@@ -839,68 +841,111 @@ const SPIDER_MOTION: MotionDef = MotionDef {
     acts: &ALL_ACTS,
 };
 
+/// The eight hand-authored M1–M3 flagship definitions kept as the parity
+/// reference while the other 74 species are generated in `content.rs`.
+pub fn flagships() -> Vec<SpeciesDef> {
+    vec![
+        SpeciesDef {
+            animal: Animal::Cat,
+            id: "cat",
+            skeleton: &CAT_SKELETON,
+            morphology: &CAT_MORPHOLOGY,
+            motion: &CAT_MOTION,
+        },
+        SpeciesDef {
+            animal: Animal::Octopus,
+            id: "octopus",
+            skeleton: &OCTOPUS_SKELETON,
+            morphology: &OCTOPUS_MORPHOLOGY,
+            motion: &OCTOPUS_MOTION,
+        },
+        SpeciesDef {
+            animal: Animal::Tiger,
+            id: "tiger",
+            skeleton: &TIGER_SKELETON,
+            morphology: &TIGER_MORPHOLOGY,
+            motion: &TIGER_MOTION,
+        },
+        SpeciesDef {
+            animal: Animal::Rabbit,
+            id: "rabbit",
+            skeleton: &RABBIT_SKELETON,
+            morphology: &RABBIT_MORPHOLOGY,
+            motion: &RABBIT_MOTION,
+        },
+        SpeciesDef {
+            animal: Animal::Goose,
+            id: "goose",
+            skeleton: &GOOSE_SKELETON,
+            morphology: &GOOSE_MORPHOLOGY,
+            motion: &GOOSE_MOTION,
+        },
+        SpeciesDef {
+            animal: Animal::Koi,
+            id: "koi",
+            skeleton: &KOI_SKELETON,
+            morphology: &KOI_MORPHOLOGY,
+            motion: &KOI_MOTION,
+        },
+        SpeciesDef {
+            animal: Animal::Snake,
+            id: "snake",
+            skeleton: &SNAKE_SKELETON,
+            morphology: &SNAKE_MORPHOLOGY,
+            motion: &SNAKE_MOTION,
+        },
+        SpeciesDef {
+            animal: Animal::Spider,
+            id: "spider",
+            skeleton: &SPIDER_SKELETON,
+            morphology: &SPIDER_MORPHOLOGY,
+            motion: &SPIDER_MOTION,
+        },
+    ]
+}
+
+/// Builds the full 82-slot registry: flagships first, then every remaining
+/// `Animal::ALL` slot from its declarative profile.
+fn build_all_species() -> Vec<SpeciesDef> {
+    let mut out = flagships();
+    for animal in Animal::ALL {
+        if out.iter().any(|s| s.animal == animal) {
+            continue;
+        }
+        out.push(super::content::build_species(animal));
+    }
+    out
+}
+
+/// All species registered in the kernel (82 = every `Animal::ALL` slot).
+pub struct SpeciesList(OnceLock<Vec<SpeciesDef>>);
+
+impl SpeciesList {
+    pub fn all(&'static self) -> &'static [SpeciesDef] {
+        self.0.get_or_init(build_all_species)
+    }
+}
+
+impl std::ops::Deref for SpeciesList {
+    type Target = [SpeciesDef];
+    fn deref(&self) -> &[SpeciesDef] {
+        self.0.get_or_init(build_all_species)
+    }
+}
+
+impl std::ops::Index<usize> for SpeciesList {
+    type Output = SpeciesDef;
+    fn index(&self, i: usize) -> &SpeciesDef {
+        let sl = self.0.get_or_init(build_all_species);
+        &sl[i]
+    }
+}
+
 /// All species currently registered in the kernel.
-pub const SPECIES: [SpeciesDef; 8] = [
-    SpeciesDef {
-        animal: Animal::Cat,
-        id: "cat",
-        skeleton: &CAT_SKELETON,
-        morphology: &CAT_MORPHOLOGY,
-        motion: &CAT_MOTION,
-    },
-    SpeciesDef {
-        animal: Animal::Octopus,
-        id: "octopus",
-        skeleton: &OCTOPUS_SKELETON,
-        morphology: &OCTOPUS_MORPHOLOGY,
-        motion: &OCTOPUS_MOTION,
-    },
-    SpeciesDef {
-        animal: Animal::Tiger,
-        id: "tiger",
-        skeleton: &TIGER_SKELETON,
-        morphology: &TIGER_MORPHOLOGY,
-        motion: &TIGER_MOTION,
-    },
-    SpeciesDef {
-        animal: Animal::Rabbit,
-        id: "rabbit",
-        skeleton: &RABBIT_SKELETON,
-        morphology: &RABBIT_MORPHOLOGY,
-        motion: &RABBIT_MOTION,
-    },
-    SpeciesDef {
-        animal: Animal::Goose,
-        id: "goose",
-        skeleton: &GOOSE_SKELETON,
-        morphology: &GOOSE_MORPHOLOGY,
-        motion: &GOOSE_MOTION,
-    },
-    SpeciesDef {
-        animal: Animal::Koi,
-        id: "koi",
-        skeleton: &KOI_SKELETON,
-        morphology: &KOI_MORPHOLOGY,
-        motion: &KOI_MOTION,
-    },
-    SpeciesDef {
-        animal: Animal::Snake,
-        id: "snake",
-        skeleton: &SNAKE_SKELETON,
-        morphology: &SNAKE_MORPHOLOGY,
-        motion: &SNAKE_MOTION,
-    },
-    SpeciesDef {
-        animal: Animal::Spider,
-        id: "spider",
-        skeleton: &SPIDER_SKELETON,
-        morphology: &SPIDER_MORPHOLOGY,
-        motion: &SPIDER_MOTION,
-    },
-];
+pub static SPECIES: SpeciesList = SpeciesList(OnceLock::new());
 
 pub fn lookup(animal: Animal) -> Option<&'static SpeciesDef> {
-    SPECIES.iter().find(|s| s.animal == animal)
+    SPECIES.all().iter().find(|s| s.animal == animal)
 }
 
 #[derive(Clone, Copy, Debug, Default)]
