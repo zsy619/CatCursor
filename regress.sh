@@ -32,6 +32,9 @@ run framingcheck $B --framingcheck
 run anatomy     $B --anatomy
 run skeletoncheck $B --skeletoncheck
 run rangeofmotion $B --rangeofmotion
+run motioncoverage $B --motioncoverage
+run contactcheck $B --contactcheck
+run blendcheck    $B --blendcheck
 run undulate    $B --undulate
 run multileg    $B --multileg
 run stance      $B --stance

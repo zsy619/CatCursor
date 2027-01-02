@@ -38,7 +38,7 @@ const fn b(
         rest_rot,
         length,
         radius,
-        rot_limits: [-1.5, 1.5],
+        rot_limits: [-2.6, 2.6],
         offset_limits: [-24.0, 24.0],
         side: 0.0,
     }
@@ -79,18 +79,18 @@ const CAT_BONES: [BoneDef; 24] = [
     b("head", Some(2), [6.0, 0.0, 12.0], [0.0, 0.0, 0.0], 6.0, [14.0, 15.5]),
     b("ear_l", Some(3), [0.0, 6.0, 12.0], [0.0, 0.0, 0.3], 8.0, [3.0, 1.2]),
     b("ear_r", Some(3), [0.0, -6.0, 12.0], [0.0, 0.0, -0.3], 8.0, [3.0, 1.2]),
-    b("leg_fl_upper", Some(1), [0.0, 6.0, -3.0], DOWN, 13.0, [4.5, 3.8]),
-    b("leg_fl_lower", Some(6), [13.0, 0.0, 0.0], [0.0, 0.0, 0.0], 13.0, [3.6, 3.0]),
-    b("paw_fl", Some(7), [13.0, 0.0, 0.0], [0.0, -1.5707963, 0.0], 4.0, [3.0, 2.6]),
-    b("leg_fr_upper", Some(1), [0.0, -6.0, -3.0], DOWN, 13.0, [4.5, 3.8]),
-    b("leg_fr_lower", Some(9), [13.0, 0.0, 0.0], [0.0, 0.0, 0.0], 13.0, [3.6, 3.0]),
-    b("paw_fr", Some(10), [13.0, 0.0, 0.0], [0.0, -1.5707963, 0.0], 4.0, [3.0, 2.6]),
-    b("leg_hl_upper", Some(0), [-1.0, 7.0, -3.0], DOWN, 13.0, [4.8, 4.0]),
-    b("leg_hl_lower", Some(12), [13.0, 0.0, 0.0], [0.0, 0.0, 0.0], 13.0, [3.8, 3.2]),
-    b("paw_hl", Some(13), [13.0, 0.0, 0.0], [0.0, -1.5707963, 0.0], 4.0, [3.2, 2.8]),
-    b("leg_hr_upper", Some(0), [-1.0, -7.0, -3.0], DOWN, 13.0, [4.8, 4.0]),
-    b("leg_hr_lower", Some(15), [13.0, 0.0, 0.0], [0.0, 0.0, 0.0], 13.0, [3.8, 3.2]),
-    b("paw_hr", Some(16), [13.0, 0.0, 0.0], [0.0, -1.5707963, 0.0], 4.0, [3.2, 2.8]),
+    b("leg_fl_upper", Some(1), [0.0, 6.0, -3.0], [0.0, 2.3707963, 0.0], 14.0, [4.5, 3.8]),
+    b("leg_fl_lower", Some(6), [14.0, 0.0, 0.0], [0.0, -1.6, 0.0], 14.0, [3.6, 3.0]),
+    b("paw_fl", Some(7), [14.0, 0.0, 0.0], [0.0, -0.77, 0.0], 4.0, [3.0, 2.6]),
+    b("leg_fr_upper", Some(1), [0.0, -6.0, -3.0], [0.0, 2.3707963, 0.0], 14.0, [4.5, 3.8]),
+    b("leg_fr_lower", Some(9), [14.0, 0.0, 0.0], [0.0, -1.6, 0.0], 14.0, [3.6, 3.0]),
+    b("paw_fr", Some(10), [14.0, 0.0, 0.0], [0.0, -0.77, 0.0], 4.0, [3.0, 2.6]),
+    b("leg_hl_upper", Some(0), [-1.0, 7.0, -3.0], [0.0, 2.3707963, 0.0], 14.0, [4.8, 4.0]),
+    b("leg_hl_lower", Some(12), [14.0, 0.0, 0.0], [0.0, -1.6, 0.0], 14.0, [3.8, 3.2]),
+    b("paw_hl", Some(13), [14.0, 0.0, 0.0], [0.0, -0.77, 0.0], 4.0, [3.2, 2.8]),
+    b("leg_hr_upper", Some(0), [-1.0, -7.0, -3.0], [0.0, 2.3707963, 0.0], 14.0, [4.8, 4.0]),
+    b("leg_hr_lower", Some(15), [14.0, 0.0, 0.0], [0.0, -1.6, 0.0], 14.0, [3.8, 3.2]),
+    b("paw_hr", Some(16), [14.0, 0.0, 0.0], [0.0, -0.77, 0.0], 4.0, [3.2, 2.8]),
     b("tail_1", Some(0), [6.0, 0.0, -26.0], [0.0, -2.1, 0.0], 8.0, [4.0, 3.8]),
     b("tail_2", Some(18), [8.0, 0.0, 0.0], [0.0, 0.30, 0.0], 8.0, [3.8, 3.5]),
     b("tail_3", Some(19), [8.0, 0.0, 0.0], [0.0, 0.28, 0.0], 8.0, [3.5, 3.2]),
@@ -425,8 +425,422 @@ const OCTOPUS_MOTION: MotionDef = MotionDef {
     acts: &ALL_ACTS,
 };
 
+
+// MARK: - Shared builders and additional archetypes (M2 migration)
+
+const QUAD_NAMES: [&str; 24] = [
+    "hip", "chest", "neck", "head", "ear_l", "ear_r",
+    "leg_fl_upper", "leg_fl_lower", "paw_fl", "leg_fr_upper", "leg_fr_lower", "paw_fr",
+    "leg_hl_upper", "leg_hl_lower", "paw_hl", "leg_hr_upper", "leg_hr_lower", "paw_hr",
+    "tail_1", "tail_2", "tail_3", "tail_4", "tail_5", "tail_6",
+];
+
+const fn parts_from_names<const N: usize>(
+    names: &'static [&'static str; N],
+    kind: PrimitiveKind,
+    material: &'static str,
+) -> [PartDef; N] {
+    let mut out = [p("", 0, kind, material); N];
+    let mut i = 0usize;
+    while i < N {
+        out[i] = p(names[i], i, kind, material);
+        i += 1;
+    }
+    out
+}
+
+const fn scale_quadruped(
+    leg: f32,
+    neck: f32,
+    tail: f32,
+    ear: f32,
+    body: f32,
+) -> [BoneDef; 24] {
+    let mut o = CAT_BONES;
+    o[1].rest_pos[0] = 28.0 * body;
+    o[2].rest_pos = [6.0 * body, 0.0, 12.0 * neck];
+    o[3].rest_pos = [6.0 * body, 0.0, 12.0 * neck];
+    o[4].rest_pos = [0.0, 6.0 * ear, 12.0 * neck];
+    o[4].length = 8.0 * ear;
+    o[5].rest_pos = [0.0, -6.0 * ear, 12.0 * neck];
+    o[5].length = 8.0 * ear;
+    let mut i = 6usize;
+    while i <= 17 {
+        let mod3 = (i - 6) % 3;
+        match mod3 {
+            0 => o[i].length = 14.0 * leg,
+            1 => {
+                o[i].rest_pos[0] = 14.0 * leg;
+                o[i].length = 14.0 * leg;
+            }
+            _ => {
+                o[i].rest_pos[0] = 14.0 * leg;
+                o[i].length = 4.0;
+            }
+        }
+        i += 1;
+    }
+    let mut t = 18usize;
+    while t <= 23 {
+        o[t].length = 8.0 * tail;
+        t += 1;
+    }
+    o
+}
+
+static QUAD_PARTS: [PartDef; 24] =
+    parts_from_names(&QUAD_NAMES, PrimitiveKind::Capsule, "fur");
+
+const SMALL_GENOME: [ParamDef; 8] = [
+    g("body_scale", 0.7, 1.5, 1.0),
+    g("head_scale", 0.7, 1.4, 1.0),
+    g("limb_length", 0.6, 1.6, 1.0),
+    g("tail_length", 0.5, 1.6, 1.0),
+    g("limb_width", 0.6, 1.5, 1.0),
+    g("eye_size", 0.6, 1.5, 1.0),
+    g("pattern_scale", 0.5, 2.0, 1.0),
+    g("detail_amount", 0.0, 1.0, 0.5),
+];
+
+const COMMON_REACTIONS: [ReactionDef; 4] = [
+    ReactionDef { name: "tap", trigger: "click", duration: 0.42, strength: 1.0 },
+    ReactionDef { name: "stretch", trigger: "scroll", duration: 0.8, strength: 0.9 },
+    ReactionDef { name: "pounce", trigger: "toy", duration: 0.65, strength: 1.1 },
+    ReactionDef { name: "perch", trigger: "ledge", duration: 1.2, strength: 0.7 },
+];
+
+const QUAD_GAITS: [GaitDef; 2] = [
+    GaitDef { name: "walk", duty: 0.55, stride: 40.0, lift: 8.0, pair_phase: 0.5 },
+    GaitDef { name: "run", duty: 0.38, stride: 72.0, lift: 10.0, pair_phase: 0.5 },
+];
+
+const QUAD_SIGNATURE: [SignatureWeight; 4] = [
+    SignatureWeight { name: "ear_twitch", value: 0.3 },
+    SignatureWeight { name: "tail_sway", value: 0.32 },
+    SignatureWeight { name: "head_bob", value: 0.9 },
+    SignatureWeight { name: "tail_drag", value: 0.12 },
+];
+
+// Tiger (catalog quadruped)
+static TIGER_BONES: [BoneDef; 24] = scale_quadruped(1.15, 1.0, 1.3, 0.95, 1.25);
+const TIGER_SKELETON: SkeletonDef = SkeletonDef {
+    name: "tiger",
+    bones: &TIGER_BONES,
+    chains: &CAT_CHAINS,
+};
+const TIGER_MORPHOLOGY: MorphologyDef = MorphologyDef {
+    name: "tiger",
+    parts: &QUAD_PARTS,
+    attachments: &[],
+    genome: &CAT_GENOME,
+};
+const TIGER_MOTION: MotionDef = MotionDef {
+    name: "tiger",
+    gaits: &QUAD_GAITS,
+    signature: &QUAD_SIGNATURE,
+    reactions: &COMMON_REACTIONS,
+    acts: &ALL_ACTS,
+};
+
+// Rabbit (catalog quadruped; long ears, compact body)
+static RABBIT_BONES: [BoneDef; 24] = scale_quadruped(0.9, 1.05, 0.5, 1.8, 0.85);
+const RABBIT_SKELETON: SkeletonDef = SkeletonDef {
+    name: "rabbit",
+    bones: &RABBIT_BONES,
+    chains: &CAT_CHAINS,
+};
+const RABBIT_MORPHOLOGY: MorphologyDef = MorphologyDef {
+    name: "rabbit",
+    parts: &QUAD_PARTS,
+    attachments: &[],
+    genome: &CAT_GENOME,
+};
+const RABBIT_MOTION: MotionDef = MotionDef {
+    name: "rabbit",
+    gaits: &QUAD_GAITS,
+    signature: &QUAD_SIGNATURE,
+    reactions: &COMMON_REACTIONS,
+    acts: &ALL_ACTS,
+};
+
+// Goose (bird, biped)
+const BIRD_NAMES: [&str; 18] = [
+    "body", "neck_1", "neck_2", "neck_3", "head", "beak",
+    "wing_l_1", "wing_l_2", "wing_r_1", "wing_r_2", "tail",
+    "leg_hl_upper", "leg_hl_lower", "paw_hl",
+    "leg_hr_upper", "leg_hr_lower", "paw_hr", "crest",
+];
+
+const fn build_bird_bones() -> [BoneDef; 18] {
+    let mut o = [BoneDef::zero(); 18];
+    o[0] = b("body", None, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 16.0, [10.0, 11.0]);
+    o[1] = b("neck_1", Some(0), [8.0, 0.0, 10.0], [0.0, 0.6, 0.0], 8.0, [4.0, 4.5]);
+    o[2] = b("neck_2", Some(1), [8.0, 0.0, 0.0], [0.0, 0.3, 0.0], 8.0, [3.5, 4.0]);
+    o[3] = b("neck_3", Some(2), [8.0, 0.0, 0.0], [0.0, 0.3, 0.0], 6.0, [3.0, 3.5]);
+    o[4] = b("head", Some(3), [6.0, 0.0, 0.0], [0.0, -0.8, 0.0], 5.0, [6.0, 6.0]);
+    o[5] = b("beak", Some(4), [5.0, 0.0, 0.0], [0.0, 0.1, 0.0], 6.0, [2.5, 0.8]);
+    o[6] = b("wing_l_1", Some(0), [2.0, 8.0, 6.0], [0.0, 0.3, 0.8], 8.0, [2.5, 2.0]);
+    o[7] = b("wing_l_2", Some(6), [8.0, 0.0, 0.0], [0.0, 0.2, 0.0], 8.0, [2.0, 1.0]);
+    o[8] = b("wing_r_1", Some(0), [2.0, -8.0, 6.0], [0.0, 0.3, -0.8], 8.0, [2.5, 2.0]);
+    o[9] = b("wing_r_2", Some(8), [8.0, 0.0, 0.0], [0.0, 0.2, 0.0], 8.0, [2.0, 1.0]);
+    o[10] = b("tail", Some(0), [-12.0, 0.0, 2.0], [0.0, -0.5, 0.0], 8.0, [3.0, 1.2]);
+    o[11] = b("leg_hl_upper", Some(0), [0.0, 4.0, -4.0], [0.0, 2.3707963, 0.0], 10.0, [3.0, 2.4]);
+    o[12] = b("leg_hl_lower", Some(11), [10.0, 0.0, 0.0], [0.0, -1.6, 0.0], 10.0, [2.2, 1.6]);
+    o[13] = b("paw_hl", Some(12), [10.0, 0.0, 0.0], [0.0, -0.77, 0.0], 4.0, [1.6, 1.4]);
+    o[14] = b("leg_hr_upper", Some(0), [0.0, -4.0, -4.0], [0.0, 2.3707963, 0.0], 10.0, [3.0, 2.4]);
+    o[15] = b("leg_hr_lower", Some(14), [10.0, 0.0, 0.0], [0.0, -1.6, 0.0], 10.0, [2.2, 1.6]);
+    o[16] = b("paw_hr", Some(15), [10.0, 0.0, 0.0], [0.0, -0.77, 0.0], 4.0, [1.6, 1.4]);
+    o[17] = b("crest", Some(4), [0.0, 0.0, 5.0], [0.0, 0.4, 0.0], 4.0, [2.0, 0.8]);
+    o
+}
+
+static GOOSE_BONES: [BoneDef; 18] = build_bird_bones();
+const GOOSE_CHAINS: [ChainDef; 8] = [
+    ChainDef { name: "spine", kind: ChainKind::Spine, bones: &[0, 1, 2, 3, 4] },
+    ChainDef { name: "beak", kind: ChainKind::Accessory, bones: &[5] },
+    ChainDef { name: "wing_l", kind: ChainKind::Wing, bones: &[6, 7] },
+    ChainDef { name: "wing_r", kind: ChainKind::Wing, bones: &[8, 9] },
+    ChainDef { name: "tail", kind: ChainKind::Tail, bones: &[10] },
+    ChainDef { name: "leg_hl", kind: ChainKind::Leg, bones: &[11, 12, 13] },
+    ChainDef { name: "leg_hr", kind: ChainKind::Leg, bones: &[14, 15, 16] },
+    ChainDef { name: "crest", kind: ChainKind::Accessory, bones: &[17] },
+];
+const GOOSE_SKELETON: SkeletonDef = SkeletonDef {
+    name: "goose",
+    bones: &GOOSE_BONES,
+    chains: &GOOSE_CHAINS,
+};
+static GOOSE_PARTS: [PartDef; 18] =
+    parts_from_names(&BIRD_NAMES, PrimitiveKind::Capsule, "feather");
+const GOOSE_MORPHOLOGY: MorphologyDef = MorphologyDef {
+    name: "goose",
+    parts: &GOOSE_PARTS,
+    attachments: &[],
+    genome: &SMALL_GENOME,
+};
+const GOOSE_GAITS: [GaitDef; 2] = [
+    GaitDef { name: "walk", duty: 0.45, stride: 34.0, lift: 8.0, pair_phase: 0.5 },
+    GaitDef { name: "run", duty: 0.35, stride: 66.0, lift: 10.0, pair_phase: 0.5 },
+];
+const BIRD_SIGNATURE: [SignatureWeight; 4] = [
+    SignatureWeight { name: "wing_beat", value: 0.35 },
+    SignatureWeight { name: "head_bob", value: 0.9 },
+    SignatureWeight { name: "tail_sway", value: 0.3 },
+    SignatureWeight { name: "neck_sway", value: 0.45 },
+];
+const GOOSE_MOTION: MotionDef = MotionDef {
+    name: "goose",
+    gaits: &GOOSE_GAITS,
+    signature: &BIRD_SIGNATURE,
+    reactions: &COMMON_REACTIONS,
+    acts: &ALL_ACTS,
+};
+
+// Koi (fish, aquatic undulation)
+const KOI_NAMES: [&str; 12] = [
+    "head", "spine_1", "spine_2", "spine_3", "spine_4", "tail_fin",
+    "dorsal_1", "dorsal_2", "pectoral_l", "pectoral_r", "eye_l", "eye_r",
+];
+
+const fn build_koi_bones() -> [BoneDef; 12] {
+    let mut o = [BoneDef::zero(); 12];
+    o[0] = b("head", None, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 8.0, [8.0, 8.0]);
+    o[1] = b("spine_1", Some(0), [-6.0, 0.0, 0.0], [0.0, 0.0, 0.0], 8.0, [9.0, 10.0]);
+    o[2] = b("spine_2", Some(1), [-8.0, 0.0, 0.0], [0.0, 0.0, 0.0], 8.0, [8.0, 9.0]);
+    o[3] = b("spine_3", Some(2), [-8.0, 0.0, 0.0], [0.0, 0.0, 0.0], 7.0, [7.0, 8.0]);
+    o[4] = b("spine_4", Some(3), [-7.0, 0.0, 0.0], [0.0, 0.0, 0.0], 6.0, [5.0, 6.0]);
+    o[5] = b("tail_fin", Some(4), [-6.0, 0.0, 0.0], [0.0, -0.4, 0.0], 8.0, [4.0, 1.0]);
+    o[6] = b("dorsal_1", Some(1), [0.0, 0.0, 9.0], [0.0, 0.4, 0.0], 6.0, [2.5, 1.0]);
+    o[7] = b("dorsal_2", Some(2), [0.0, 0.0, 8.0], [0.0, 0.4, 0.0], 6.0, [2.5, 1.0]);
+    o[8] = b("pectoral_l", Some(1), [2.0, 7.0, -2.0], [0.0, 0.4, -0.5], 6.0, [2.0, 1.0]);
+    o[9] = b("pectoral_r", Some(1), [2.0, -7.0, -2.0], [0.0, 0.4, 0.5], 6.0, [2.0, 1.0]);
+    o[10] = b("eye_l", Some(0), [4.0, 5.0, 2.0], [0.0, 0.0, 0.0], 2.0, [2.0, 2.0]);
+    o[11] = b("eye_r", Some(0), [4.0, -5.0, 2.0], [0.0, 0.0, 0.0], 2.0, [2.0, 2.0]);
+    o
+}
+
+static KOI_BONES: [BoneDef; 12] = build_koi_bones();
+const KOI_CHAINS: [ChainDef; 6] = [
+    ChainDef { name: "spine", kind: ChainKind::Spine, bones: &[0, 1, 2, 3, 4] },
+    ChainDef { name: "tail", kind: ChainKind::Tail, bones: &[5] },
+    ChainDef { name: "dorsal_1", kind: ChainKind::Fin, bones: &[6] },
+    ChainDef { name: "dorsal_2", kind: ChainKind::Fin, bones: &[7] },
+    ChainDef { name: "pectoral_l", kind: ChainKind::Fin, bones: &[8] },
+    ChainDef { name: "pectoral_r", kind: ChainKind::Fin, bones: &[9] },
+];
+const KOI_SKELETON: SkeletonDef = SkeletonDef {
+    name: "koi",
+    bones: &KOI_BONES,
+    chains: &KOI_CHAINS,
+};
+static KOI_PARTS: [PartDef; 12] =
+    parts_from_names(&KOI_NAMES, PrimitiveKind::Capsule, "scale");
+const KOI_MORPHOLOGY: MorphologyDef = MorphologyDef {
+    name: "koi",
+    parts: &KOI_PARTS,
+    attachments: &[],
+    genome: &SMALL_GENOME,
+};
+const KOI_GAITS: [GaitDef; 2] = [
+    GaitDef { name: "swim", duty: 0.55, stride: 42.0, lift: 4.0, pair_phase: 0.5 },
+    GaitDef { name: "run", duty: 0.45, stride: 70.0, lift: 4.0, pair_phase: 0.5 },
+];
+const KOI_SIGNATURE: [SignatureWeight; 4] = [
+    SignatureWeight { name: "spine_wave", value: 0.3 },
+    SignatureWeight { name: "tail_sway", value: 0.55 },
+    SignatureWeight { name: "fin_flap", value: 0.35 },
+    SignatureWeight { name: "head_bob", value: 0.3 },
+];
+const KOI_MOTION: MotionDef = MotionDef {
+    name: "koi",
+    gaits: &KOI_GAITS,
+    signature: &KOI_SIGNATURE,
+    reactions: &COMMON_REACTIONS,
+    acts: &ALL_ACTS,
+};
+
+// Snake (serpent, long spine)
+const SNAKE_NAMES: [&str; 19] = [
+    "head", "snake_1", "snake_2", "snake_3", "snake_4", "snake_5", "snake_6",
+    "snake_7", "snake_8", "snake_9", "snake_10", "snake_11", "snake_12",
+    "snake_13", "snake_14", "snake_15", "snake_16", "snake_17", "snake_18",
+];
+
+const fn build_snake_bones() -> [BoneDef; 19] {
+    let mut o = [BoneDef::zero(); 19];
+    o[0] = b("head", None, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 6.0, [5.0, 5.0]);
+    let mut i = 1usize;
+    while i < 19 {
+        let taper = 4.2 - i as f32 * 0.15;
+        o[i] = b(
+            SNAKE_NAMES[i],
+            Some(i - 1),
+            [8.0, 0.0, 0.0],
+            [0.0, 0.02, 0.0],
+            8.0,
+            [taper.max(1.2), (taper - 0.3).max(1.0)],
+        );
+        i += 1;
+    }
+    o
+}
+
+static SNAKE_BONES: [BoneDef; 19] = build_snake_bones();
+const SNAKE_SPINE: [usize; 19] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+const SNAKE_CHAINS: [ChainDef; 1] = [ChainDef { name: "spine", kind: ChainKind::Spine, bones: &SNAKE_SPINE }];
+const SNAKE_SKELETON: SkeletonDef = SkeletonDef {
+    name: "snake",
+    bones: &SNAKE_BONES,
+    chains: &SNAKE_CHAINS,
+};
+static SNAKE_PARTS: [PartDef; 19] =
+    parts_from_names(&SNAKE_NAMES, PrimitiveKind::Capsule, "scale");
+const SNAKE_MORPHOLOGY: MorphologyDef = MorphologyDef {
+    name: "snake",
+    parts: &SNAKE_PARTS,
+    attachments: &[],
+    genome: &SMALL_GENOME,
+};
+const SNAKE_GAITS: [GaitDef; 2] = [
+    GaitDef { name: "slither", duty: 0.6, stride: 26.0, lift: 2.0, pair_phase: 0.5 },
+    GaitDef { name: "run", duty: 0.5, stride: 48.0, lift: 2.0, pair_phase: 0.5 },
+];
+const SNAKE_SIGNATURE: [SignatureWeight; 4] = [
+    SignatureWeight { name: "spine_wave", value: 0.28 },
+    SignatureWeight { name: "head_bob", value: 0.5 },
+    SignatureWeight { name: "tail_sway", value: 0.4 },
+    SignatureWeight { name: "coil", value: 0.3 },
+];
+const SNAKE_MOTION: MotionDef = MotionDef {
+    name: "snake",
+    gaits: &SNAKE_GAITS,
+    signature: &SNAKE_SIGNATURE,
+    reactions: &COMMON_REACTIONS,
+    acts: &ALL_ACTS,
+};
+
+// Spider (arachnid, eight legs)
+const SPIDER_NAMES: [&str; 26] = [
+    "abdomen", "cephalothorax",
+    "leg0_0", "leg0_1", "leg0_2", "leg1_0", "leg1_1", "leg1_2",
+    "leg2_0", "leg2_1", "leg2_2", "leg3_0", "leg3_1", "leg3_2",
+    "leg4_0", "leg4_1", "leg4_2", "leg5_0", "leg5_1", "leg5_2",
+    "leg6_0", "leg6_1", "leg6_2", "leg7_0", "leg7_1", "leg7_2",
+];
+
+const fn build_spider_bones() -> [BoneDef; 26] {
+    let mut o = [BoneDef::zero(); 26];
+    o[0] = b("abdomen", None, [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 10.0, [10.0, 10.0]);
+    o[1] = b("cephalothorax", Some(0), [8.0, 0.0, 0.0], [0.0, 0.0, 0.0], 8.0, [7.0, 8.0]);
+    let dirs: [(f32, f32, f32); 8] = [
+        (1.0, 0.3, 0.291), (1.0, -0.3, -0.291), (0.5, 1.0, 1.107), (0.5, -1.0, -1.107),
+        (-0.5, 1.0, 2.034), (-0.5, -1.0, -2.034), (-1.0, 0.3, 2.850), (-1.0, -0.3, -2.850),
+    ];
+    let mut t = 0usize;
+    while t < 8 {
+        let base = 2 + t * 3;
+        let (dx, dy, yaw) = dirs[t];
+        o[base] = b(SPIDER_NAMES[base], Some(1), [2.0, dx * 8.0, dy * 8.0 - 2.0], [0.0, 0.4, yaw], 7.0, [2.4, 2.0]);
+        o[base + 1] = b(SPIDER_NAMES[base + 1], Some(base), [7.0, 0.0, 0.0], [0.0, -0.5, 0.0], 7.0, [2.0, 1.6]);
+        o[base + 2] = b(SPIDER_NAMES[base + 2], Some(base + 1), [7.0, 0.0, 0.0], [0.0, 0.8, 0.0], 6.0, [1.6, 0.8]);
+        t += 1;
+    }
+    o
+}
+
+static SPIDER_BONES: [BoneDef; 26] = build_spider_bones();
+const SPIDER_LEG0: [usize; 3] = [2, 3, 4];
+const SPIDER_LEG1: [usize; 3] = [5, 6, 7];
+const SPIDER_LEG2: [usize; 3] = [8, 9, 10];
+const SPIDER_LEG3: [usize; 3] = [11, 12, 13];
+const SPIDER_LEG4: [usize; 3] = [14, 15, 16];
+const SPIDER_LEG5: [usize; 3] = [17, 18, 19];
+const SPIDER_LEG6: [usize; 3] = [20, 21, 22];
+const SPIDER_LEG7: [usize; 3] = [23, 24, 25];
+const SPIDER_CHAINS: [ChainDef; 9] = [
+    ChainDef { name: "spine", kind: ChainKind::Spine, bones: &[0, 1] },
+    ChainDef { name: "leg_0", kind: ChainKind::Leg, bones: &SPIDER_LEG0 },
+    ChainDef { name: "leg_1", kind: ChainKind::Leg, bones: &SPIDER_LEG1 },
+    ChainDef { name: "leg_2", kind: ChainKind::Leg, bones: &SPIDER_LEG2 },
+    ChainDef { name: "leg_3", kind: ChainKind::Leg, bones: &SPIDER_LEG3 },
+    ChainDef { name: "leg_4", kind: ChainKind::Leg, bones: &SPIDER_LEG4 },
+    ChainDef { name: "leg_5", kind: ChainKind::Leg, bones: &SPIDER_LEG5 },
+    ChainDef { name: "leg_6", kind: ChainKind::Leg, bones: &SPIDER_LEG6 },
+    ChainDef { name: "leg_7", kind: ChainKind::Leg, bones: &SPIDER_LEG7 },
+];
+const SPIDER_SKELETON: SkeletonDef = SkeletonDef {
+    name: "spider",
+    bones: &SPIDER_BONES,
+    chains: &SPIDER_CHAINS,
+};
+static SPIDER_PARTS: [PartDef; 26] =
+    parts_from_names(&SPIDER_NAMES, PrimitiveKind::Capsule, "chitin");
+const SPIDER_MORPHOLOGY: MorphologyDef = MorphologyDef {
+    name: "spider",
+    parts: &SPIDER_PARTS,
+    attachments: &[],
+    genome: &SMALL_GENOME,
+};
+const SPIDER_GAITS: [GaitDef; 2] = [
+    GaitDef { name: "scuttle", duty: 0.55, stride: 24.0, lift: 3.0, pair_phase: 0.5 },
+    GaitDef { name: "run", duty: 0.4, stride: 46.0, lift: 4.0, pair_phase: 0.5 },
+];
+const SPIDER_SIGNATURE: [SignatureWeight; 4] = [
+    SignatureWeight { name: "leg_wave", value: 0.38 },
+    SignatureWeight { name: "body_bob", value: 0.6 },
+    SignatureWeight { name: "tail_sway", value: 0.2 },
+    SignatureWeight { name: "head_bob", value: 0.4 },
+];
+const SPIDER_MOTION: MotionDef = MotionDef {
+    name: "spider",
+    gaits: &SPIDER_GAITS,
+    signature: &SPIDER_SIGNATURE,
+    reactions: &COMMON_REACTIONS,
+    acts: &ALL_ACTS,
+};
+
 /// All species currently registered in the kernel.
-pub const SPECIES: [SpeciesDef; 2] = [
+pub const SPECIES: [SpeciesDef; 8] = [
     SpeciesDef {
         animal: Animal::Cat,
         id: "cat",
@@ -440,6 +854,48 @@ pub const SPECIES: [SpeciesDef; 2] = [
         skeleton: &OCTOPUS_SKELETON,
         morphology: &OCTOPUS_MORPHOLOGY,
         motion: &OCTOPUS_MOTION,
+    },
+    SpeciesDef {
+        animal: Animal::Tiger,
+        id: "tiger",
+        skeleton: &TIGER_SKELETON,
+        morphology: &TIGER_MORPHOLOGY,
+        motion: &TIGER_MOTION,
+    },
+    SpeciesDef {
+        animal: Animal::Rabbit,
+        id: "rabbit",
+        skeleton: &RABBIT_SKELETON,
+        morphology: &RABBIT_MORPHOLOGY,
+        motion: &RABBIT_MOTION,
+    },
+    SpeciesDef {
+        animal: Animal::Goose,
+        id: "goose",
+        skeleton: &GOOSE_SKELETON,
+        morphology: &GOOSE_MORPHOLOGY,
+        motion: &GOOSE_MOTION,
+    },
+    SpeciesDef {
+        animal: Animal::Koi,
+        id: "koi",
+        skeleton: &KOI_SKELETON,
+        morphology: &KOI_MORPHOLOGY,
+        motion: &KOI_MOTION,
+    },
+    SpeciesDef {
+        animal: Animal::Snake,
+        id: "snake",
+        skeleton: &SNAKE_SKELETON,
+        morphology: &SNAKE_MORPHOLOGY,
+        motion: &SNAKE_MOTION,
+    },
+    SpeciesDef {
+        animal: Animal::Spider,
+        id: "spider",
+        skeleton: &SPIDER_SKELETON,
+        morphology: &SPIDER_MORPHOLOGY,
+        motion: &SPIDER_MOTION,
     },
 ];
 

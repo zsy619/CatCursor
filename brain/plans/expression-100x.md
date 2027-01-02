@@ -666,3 +666,39 @@ capability volume **19.1× → 71.4×** since the previous slice (A/C/D targets 
 
 **Verification:** `./build.sh` and `./regress.sh` ALL GREEN. Legacy renderer
 path is unchanged (shadow mode); M2 replaces the runtime motion driver next.
+
+### 2027-01-02 — M2 layered motion stack (implemented, 8 species migrated)
+
+**New kernel pieces:** `ik.rs` (analytic planar two-bone IK with reach clamp
+and residual), `motion_stack.rs` (`MotionStack`: context modifiers → gait
+layer with duty/stride/lift/pair-phase footfall and IK → 21 act templates →
+species signature + secondary waves → 0.22 s cross-fade blend; deterministic,
+contexts Flat/Ledge/Interaction/FastTurn/Rest). `registry.rs` now registers
+**8 species**: cat (24 bones/144 DOF), octopus (101/606), tiger (24/144),
+rabbit (24/144), goose (18/108), koi (12/72), snake (19/114), spider (26/156),
+covering quadruped, biped, aquatic, serpent, arachnid and cephalopod
+archetypes. Leg skeletons use a bent rest pose so analytic IK has reach slack;
+joint limits widened to ±2.6 rad to avoid clamp flips during swing.
+
+**New checks (wired into `regress.sh`; plain fence now 26 checks, `--system`
+30):**
+- `motioncoverage`: 8 species × 21 acts × 5 contexts = **840 cells** verified
+  finite/in-limits/distinct per act (27.1× the 31-cell baseline; full 8,610
+  target needs the other 74 species in M5). Negative controls: poisoned pose
+  (out-of-limit, NaN root) rejected by the same validator.
+- `contactcheck`: cat/tiger/rabbit/goose simulate Walk (100 u/s) and Run
+  (260 u/s): **walk slip 0.0018**, **run slip 0.0073 units/s** (≤0.5), IK
+  residual **0.00001** (≤0.05), Run air **22.9%** (quadruped) / **30.0%**
+  (biped, ≥5%); Ledge context valid; negative control detects a synthetic
+  120 units/s sliding foot.
+- `blendcheck`: every species × all 21×21 act transitions with 0.22 s blend:
+  worst per-frame step **d_rot 0.400 rad**, d_offset 0.00, d_root 1.72
+  (thresholds 0.75 / 6.0 / 5.0); hard-cut negative control detected on cat
+  (d_rot 1.91, d_root 14.57); deterministic replay identical.
+
+**Scorecard (`--scorecard`):** coverage cells 31 → 840 (27.1×); composite
+capability volume **71.4× → 267.2×** on the volume gate, with A/C/D and the
+full 8,610-cell target still pending (M3–M5).
+
+**Verification:** `./build.sh` and `./regress.sh` ALL GREEN; legacy rendering
+path unchanged (shadow mode, flip planned for M5).

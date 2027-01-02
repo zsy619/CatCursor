@@ -68,6 +68,9 @@ What each file owns. The tree is Rust only; the Swift original is gone.
 - `src/kernel/motion.rs` — gait definitions, species signature weights, reactions and act coverage.
 - `src/kernel/registry.rs` — flagship definitions (`cat` 24 bones / 144 DOF, `octopus` 101 bones / 606 DOF) and registry validation.
 - `src/kernel/compat.rs` — projects legacy `Pose` ↔ `SkeletonPose` for shadow comparison; the legacy renderer still draws.
+- `src/kernel/ik.rs` — analytic planar two-bone IK (`solve_two_bone_planar`, `yaw_angle_for_dir`).
+- `src/kernel/motion_stack.rs` — layered motion stack (context → gait/IK → 21 act templates → signature/secondary waves → cross-fade blend); `verify_coverage` backs `--motioncoverage`.
+- Registry species (8): cat, octopus, tiger, rabbit, goose, koi, snake, spider (covers quadruped/biped/aquatic/serpent/arachnid/cephalopod archetypes).
 
 ## Checks
 

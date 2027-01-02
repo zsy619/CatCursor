@@ -4,8 +4,8 @@ Every check is a measurement, not an opinion. `./regress.sh` runs the whole
 fence; `--system` adds the checks that write to the user's own system
 preferences.
 
-A plain `./regress.sh` runs **23 checks** (24 output lines, one of them the
-skip notice for the pointer checks). With `--system` it runs **27**, and
+A plain `./regress.sh` runs **26 checks** (27 output lines, one of them the
+skip notice for the pointer checks). With `--system` it runs **30**, and
 that is the full fence.
 
 ## Running it
@@ -28,6 +28,9 @@ so the app bundle must be built first.
 | `anatomy` | every character matches the anatomy of its species |
 | `skeletoncheck` | the M1 kernel registry (cat 24 bones / octopus 101 bones) is acyclic, chains parent-to-child, morphology/motion valid; negative controls reject broken fixtures |
 | `rangeofmotion` | kernel skeletons sweep their limits with finite FK and preserved bone lengths; cat legacy shadow bridge error ≤ 1e-3 |
+| `motioncoverage` | 8 species × 21 acts × 5 contexts = 840 cells of the layered motion stack run finite, within limits and distinct per act |
+| `contactcheck` | planar-footed species plant paws via analytic IK (slip ≤ 0.5 units/s, residual ≤ 0.05), Run has flight phase, Ledge context valid |
+| `blendcheck` | all 21×21 act transitions cross-fade within per-frame continuity thresholds; deterministic replay; hard-cut negative control detected |
 | `undulate` | every swimming body undulates |
 | `multileg` | the many-legged animals walk in alternating sets |
 | `stance` | every stance is the stance of its species |

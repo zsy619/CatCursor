@@ -220,6 +220,9 @@ open build/CatCursor.app
 # 声明式骨架/形态内核自检（猫 24 骨 / 章鱼 101 骨）与其运动范围、旧管线影子对比
 ./build/CatCursor.app/Contents/MacOS/CatCursor --skeletoncheck
 ./build/CatCursor.app/Contents/MacOS/CatCursor --rangeofmotion
+./build/CatCursor.app/Contents/MacOS/CatCursor --motioncoverage
+./build/CatCursor.app/Contents/MacOS/CatCursor --contactcheck
+./build/CatCursor.app/Contents/MacOS/CatCursor --blendcheck
 
 # 调试渲染
 ./build/CatCursor.app/Contents/MacOS/CatCursor --thumb 老虎 out.png   # 画廊缩略图取景

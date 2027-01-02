@@ -142,6 +142,15 @@ pub fn run_tools(args: &[String]) -> Option<i32> {
     if has_flag(args, "--rangeofmotion") {
         return Some(check_code(crate::checks::rangeofmotion::run()));
     }
+    if has_flag(args, "--motioncoverage") {
+        return Some(check_code(crate::checks::motioncoverage::run()));
+    }
+    if has_flag(args, "--contactcheck") {
+        return Some(check_code(crate::checks::contactcheck::run()));
+    }
+    if has_flag(args, "--blendcheck") {
+        return Some(check_code(crate::checks::blendcheck::run()));
+    }
     if has_flag(args, "--pointercolor") {
         return Some(check_code(crate::checks::pointercolor::run()));
     }

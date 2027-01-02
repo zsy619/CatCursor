@@ -187,7 +187,7 @@ pub fn run() -> bool {
         .map(|s| (s.max_parts + s.max_attachments + s.max_genome) as f64)
         .unwrap_or(BASELINE_VOCAB)
         .max(BASELINE_VOCAB);
-    let cells = BASELINE_CELLS; // verified cells; coverage registry arrives in M2
+    let cells = (crate::checks::motioncoverage::verified_cells() as f64).max(BASELINE_CELLS);
     let links = BASELINE_LINKS;
     let kinds = BASELINE_KINDS;
     let prim_kinds = BASELINE_PRIM_KINDS;
