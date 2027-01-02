@@ -1,0 +1,66 @@
+# Architecture
+
+What each file owns. The tree is Rust only; the Swift original is gone.
+
+## Entry points
+
+- `src/main.rs` — module list and the process entry point.
+- `src/app.rs` — CLI flags, the menu bar item, the global shortcut, the
+  single-instance lock, and the AppKit application lifecycle.
+
+## Data (declarative, no drawing logic)
+
+- `src/style.rs` — `Style`, `Animal` (82 variants), `Pattern`, `TailKind`,
+  `Crest`, `Accessory`, and the 105 built-in characters.
+- `src/builtins.rs` — the generated built-in character table.
+- `src/species.rs` — `SpeciesProfile` and the body-plan enums
+  (`Aspect`, `HeadShape`, `EarShape`, `MuzzleShape`, `LegStyle`, `Gait`,
+  `Extra`, `AnimalGroup`).
+- `src/species_data.rs` — one profile row per catalogue species.
+- `src/catalog.rs` — Chinese and English names, groups, and call sounds.
+- `src/body_wave.rs` — the travelling wave along a fish or snake body.
+- `src/powers.rs` — the hero abilities (lightning, fire, frost, …).
+
+## Animation and geometry
+
+- `src/pose.rs` — the 21 actions, the eye modes, the spring solver, and the
+  animator that turns an action and a time into a pose.
+- `src/rig.rs` — turns a pose into drawable primitives and uniforms.
+- `src/rig_profile.rs` — the generic body builder for catalogue species.
+
+## Drawing
+
+- `src/renderer.rs` — Metal pipeline, the shader source, offscreen image
+  rendering.
+- `src/effects.rs` — hand-drawn extras: speech bubble, Zzz, hearts, stars,
+  dust, dizzy puddle, tap marks, bone overlay.
+- `src/still.rs` — still pictures: gallery thumbnails, app icon, menu bar
+  icon, 24-frame sprite sheets, test sheets.
+- `src/cat_view.rs` — one live character in a view, used by the overlay and
+  by the control-centre previews.
+
+## Application
+
+- `src/model.rs` — settings, the current character, persistence, the
+  appearance, the pointer settings, and the login item.
+- `src/overlay.rs` — the desktop overlay: the pet window, the click dot,
+  the ball of yarn, window-perching ledges, pointer hiding.
+- `src/follower.rs` — decides what the pet does and where it stands.
+- `src/studio.rs` — the control centre (four pages) in AppKit.
+- `src/studio_ux.rs` — the shared control-centre widgets.
+- `src/palette.rs`, `src/theme.rs` — the Telegram-style palette and the
+  light/dark token set.
+
+## System integration
+
+- `src/system_pointer_size.rs`, `src/system_pointer_color.rs`,
+  `src/system_pointer_speed.rs` — read and write the real system pointer.
+- `src/sounds.rs` — the bundled WAV files.
+- `src/safety.rs` — the frame guard and the signal handler.
+- `src/cursor_image_probe.rs` — reads the pointer image the window server
+  is drawing.
+
+## Checks
+
+- `src/checks.rs` plus `src/checks/*.rs` — one module per check.
+  → [[codebase/regression-suite]]

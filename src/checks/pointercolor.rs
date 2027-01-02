@@ -71,7 +71,17 @@ pub fn witness() -> bool {
 
     let deadline = Instant::now() + Duration::from_secs_f64(4.0);
     while !flag.load(std::sync::atomic::Ordering::SeqCst) && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(50));
+        // The notification is delivered on the main run loop, so the loop has
+        // to be run for the callback to arrive. Sleeping on a thread instead
+        // would wait four seconds and never hear anything.
+        let left = (deadline - Instant::now()).as_secs_f64().max(0.0);
+        unsafe {
+            objc2_core_foundation::CFRunLoop::run_in_mode(
+                objc2_core_foundation::kCFRunLoopDefaultMode,
+                left.min(0.05),
+                false,
+            );
+        }
     }
     unsafe {
         center.remove_observer(
@@ -199,7 +209,22 @@ pub fn run() -> bool {
                         Some(Err(_)) => break,
                     }
                 }
+                // The colour is written while the witness is still listening:
+                // the witness has to be alive when the notification is posted,
+                // so it is only read and waited for afterwards.
+                SystemPointerColor::apply(probe.clone(), Color::white());
+                let after = waitFor(&probe, 1.5);
+                let hasProbe = contains(&probe, &after);
+                if !hasProbe {
+                    println!("FAIL pointer colour: the colour was written but the pointer was not redrawn with it");
+                    for c in after.iter().take(6) {
+                        println!("    #{:02X}{:02X}{:02X}  {} px", c.r, c.g, c.b, c.count);
+                    }
+                    ok = false;
+                }
                 // The witness prints "NOTIFIED" when the notification arrives.
+                // It is read only after the colour was written, because the
+                // witness has to be alive when the notification is posted.
                 let rest = {
                     use std::io::Read;
                     let mut s = String::new();
@@ -220,17 +245,6 @@ pub fn run() -> bool {
         }
     } else {
         println!("FAIL pointer colour: could not start the cursor notification witness");
-        ok = false;
-    }
-
-    SystemPointerColor::apply(probe.clone(), Color::white());
-    let after = waitFor(&probe, 1.5);
-    let hasProbe = contains(&probe, &after);
-    if !hasProbe {
-        println!("FAIL pointer colour: the colour was written but the pointer was not redrawn with it");
-        for c in after.iter().take(6) {
-            println!("    #{:02X}{:02X}{:02X}  {} px", c.r, c.g, c.b, c.count);
-        }
         ok = false;
     }
 

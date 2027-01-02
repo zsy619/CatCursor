@@ -54,6 +54,9 @@ notes/
 .env.*
 .omc/
 
+# Third-party binaries fetched by tools
+*.jar
+
 # Editors
 .vscode/
 .idea/
