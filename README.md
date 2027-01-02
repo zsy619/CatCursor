@@ -223,6 +223,7 @@ open build/CatCursor.app
 ./build/CatCursor.app/Contents/MacOS/CatCursor --motioncoverage
 ./build/CatCursor.app/Contents/MacOS/CatCursor --contactcheck
 ./build/CatCursor.app/Contents/MacOS/CatCursor --blendcheck
+./build/CatCursor.app/Contents/MacOS/CatCursor --secondarycheck
 
 # 调试渲染
 ./build/CatCursor.app/Contents/MacOS/CatCursor --thumb 老虎 out.png   # 画廊缩略图取景

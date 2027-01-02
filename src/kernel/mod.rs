@@ -6,6 +6,7 @@
 //! validate the kernel and compare the flagship species in shadow mode.
 
 pub mod compat;
+pub mod dynamics;
 pub mod ik;
 pub mod morphology;
 pub mod motion;

@@ -14,7 +14,7 @@ point of view and how to drive it with the project-local verifier
 | [System pointer customisation](pointer-customisation.md) | Control centre tab 1 sub 1 + real pointer | `--pointersize`, `--pointerspeed`, `--pointercolor`, `--cursorimage` | pointer logs + `universalaccess-before.json` |
 
 Regression coverage for the whole app is `/Volumes/E/JYW/创意项目/CatCursor/regress.sh`
-(26 safe checks; `--system` adds the 4 pointer checks). See
+(27 safe checks; `--system` adds the 4 pointer checks). See
 `brain/codebase/regression-suite.md`.
 
 Evidence location: `/Volumes/E/JYW/创意项目/CatCursor/.verification/evidence/<UTC>-<feature>/`

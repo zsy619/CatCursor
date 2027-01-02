@@ -188,8 +188,9 @@ pub fn run() -> bool {
         .unwrap_or(BASELINE_VOCAB)
         .max(BASELINE_VOCAB);
     let cells = (crate::checks::motioncoverage::verified_cells() as f64).max(BASELINE_CELLS);
-    let links = BASELINE_LINKS;
-    let kinds = BASELINE_KINDS;
+    let (dyn_links, dyn_kinds) = crate::kernel::dynamics::registry_dynamic_stats();
+    let links = (dyn_links as f64).max(BASELINE_LINKS);
+    let kinds = (dyn_kinds as f64).max(BASELINE_KINDS);
     let prim_kinds = BASELINE_PRIM_KINDS;
     let recipes = BASELINE_RECIPES;
     let layers = BASELINE_LAYERS;

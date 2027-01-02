@@ -10,6 +10,9 @@
 set -u
 cd "$(dirname "$0")" || exit 1
 B=./build/CatCursor.app/Contents/MacOS/CatCursor
+# Isolated runs share the verification-only defaults suite; clear it so a
+# previous run cannot leak state (e.g. enabled/wait flags) into dumpmenu.
+defaults delete local.catcursor.test >/dev/null 2>&1 || true
 fail=0
 
 run() {
@@ -35,6 +38,7 @@ run rangeofmotion $B --rangeofmotion
 run motioncoverage $B --motioncoverage
 run contactcheck $B --contactcheck
 run blendcheck    $B --blendcheck
+run secondarycheck $B --secondarycheck
 run undulate    $B --undulate
 run multileg    $B --multileg
 run stance      $B --stance

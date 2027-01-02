@@ -702,3 +702,37 @@ full 8,610-cell target still pending (M3–M5).
 
 **Verification:** `./build.sh` and `./regress.sh` ALL GREEN; legacy rendering
 path unchanged (shadow mode, flip planned for M5).
+
+### 2027-01-02 — M3 secondary dynamics chains (implemented)
+
+**New kernel module:** `dynamics.rs` — per-link spring-damper state for the
+declared flexible chains (`Tail`, `Ear`, `Tentacle`, `Wing`, `Fin`), driven by
+root acceleration and turn rate from `MotionStack.step`, with parent-to-child
+coupling and a direct-drive taper down the chain (whip propagation), fixed
+240 Hz substeps (stable 1/15…1/120 s), clamped joint angles, event impulses
+via `MotionStack.react(trigger, strength)` (click/scroll/toy/ledge reactions),
+and `registry_dynamic_stats` for the scorecard. `MotionStack` applies the
+dynamics on top of the blended pose before clamping.
+
+**New check `secondarycheck` (wired into `regress.sh`; plain fence now 27
+checks, `--system` 31):**
+- Link inventory: cat 8, octopus **96** (target ≥60 met), goose/koi 5, tiger/
+  rabbit 8; 5 flexible chain kinds declared (target 10 pending).
+- Impulse decay at dt 1/15, 1/30, 1/60, 1/120: cat tail peak 0.73–0.75 rad,
+  late (<0.001 rad) after 2 s, all finite/in-limit.
+- Phase lag (2 Hz lateral drive): cat tail tip **79.4 ms**, amplitude 0.474;
+  octopus arm_0 propagation seg2 **157.6 ms** → seg11 **168.5 ms** (+10.9 ms).
+- `react("click")` through `MotionStack`: peak 0.896, late 0.001.
+- Deterministic replay identical; negative controls reject NaN state, negative
+  spring stiffness, and clamp a huge impulse/driver finite and bounded.
+
+**Scorecard (`--scorecard`):** C-axis links 6 → **96 (16×, target ≥60 met)**,
+kinds 1 → 5 (5×, target 10 pending); composite capability volume **267.2× →
+641.9×**; conservative aggregates axis geometric mean 7.29×, weighted
+arithmetic 17.83×. A/C/D full targets remain pending (M4/M5).
+
+**Verification:** `./build.sh` and `./regress.sh` ALL GREEN (27 checks).
+`regress.sh` now clears the verification-only `local.catcursor.test` defaults
+suite at startup so isolated checks cannot leak state between runs (this fixed
+an intermittent `dumpmenu` failure caused by leftover `enabled` state, not by
+the kernel changes). Legacy rendering path still unchanged.

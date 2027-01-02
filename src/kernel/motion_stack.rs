@@ -15,6 +15,7 @@
 use crate::math::{clamp01, frac, smooth, wrap_angle, V3};
 use crate::pose::Act;
 
+use super::dynamics::{Driver, SecondaryDynamics};
 use super::ik::{solve_two_bone_planar, yaw_angle_for_dir};
 use super::registry::{SpeciesDef, SPECIES};
 use super::skeleton::{
@@ -103,7 +104,11 @@ pub struct MotionStack {
     pub blend_duration: f32,
     pub pose: SkeletonPose,
     pub contacts: Vec<FootContact>,
+    pub dynamics: SecondaryDynamics,
+    pub turn_rate: f32,
     prev_pose: SkeletonPose,
+    prev_root: V3,
+    prev_root_vel: V3,
     blending: bool,
     blend_t: f32,
 }
@@ -111,7 +116,18 @@ pub struct MotionStack {
 impl MotionStack {
     pub fn new(def: &'static SpeciesDef) -> MotionStack {
         let rest = SkeletonPose::new(def.skeleton);
-        let mut s = MotionStack {
+        let dynamics = SecondaryDynamics::new(def);
+        let (pose, contacts) = evaluate_target(
+            def,
+            Act::Idle,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            MotionContext::Flat,
+        );
+        let prev_root = pose.root;
+        MotionStack {
             def,
             act: Act::Idle,
             time: 0.0,
@@ -120,24 +136,35 @@ impl MotionStack {
             speed: 0.0,
             context: MotionContext::Flat,
             blend_duration: 0.22,
-            pose: rest.clone(),
-            contacts: Vec::new(),
+            pose: pose.clone(),
+            contacts,
+            dynamics,
+            turn_rate: 0.0,
             prev_pose: rest,
+            prev_root,
+            prev_root_vel: V3(0.0, 0.0, 0.0),
             blending: false,
             blend_t: 0.0,
-        };
-        let (pose, contacts) = evaluate_target(
-            def,
-            s.act,
-            s.time,
-            s.act_t,
-            s.phase,
-            s.speed,
-            s.context,
-        );
-        s.pose = pose;
-        s.contacts = contacts;
-        s
+        }
+    }
+
+    /// Sets the turning rate that drives the secondary chains.
+    pub fn set_turn_rate(&mut self, turn: f32) {
+        self.turn_rate = if turn.is_finite() { turn.clamp(-6.0, 6.0) } else { 0.0 };
+    }
+
+    /// Fires the reaction declared for `trigger` (click/scroll/toy/ledge),
+    /// injecting an impulse into the flexible chains. Returns the matched
+    /// reaction name, or None when the species has no reaction for it.
+    pub fn react(&mut self, trigger: &str, strength: f32) -> Option<&'static str> {
+        let r = self
+            .def
+            .motion
+            .reactions
+            .iter()
+            .find(|r| r.trigger == trigger)?;
+        self.dynamics.impulse(None, strength * r.strength, 1.0);
+        Some(r.name)
     }
 
     pub fn set_context(&mut self, ctx: MotionContext) {
@@ -182,19 +209,34 @@ impl MotionStack {
             self.speed,
             self.context,
         );
-        if self.blending && self.blend_duration > 0.0 {
+        let mut pose = if self.blending && self.blend_duration > 0.0 {
             self.blend_t += dt;
             let k = smooth(clamp01(self.blend_t / self.blend_duration));
             if self.blend_t >= self.blend_duration {
-                self.pose = target;
                 self.blending = false;
+                target
             } else {
-                self.pose = lerp_pose(&self.prev_pose, &target, k);
+                lerp_pose(&self.prev_pose, &target, k)
             }
         } else {
-            self.pose = target;
             self.blending = false;
-        }
+            target
+        };
+        // Secondary dynamics layer: driven by the base pose's root motion and
+        // turning, plus any impulses fired through `react`.
+        let root_vel = (pose.root - self.prev_root) * (1.0 / dt);
+        let accel = (root_vel - self.prev_root_vel) * (1.0 / dt);
+        let driver = Driver {
+            accel,
+            turn: self.turn_rate,
+            speed: self.speed,
+        };
+        self.dynamics.step(dt, &driver);
+        self.dynamics.apply_to_pose(&mut pose);
+        clamp_pose(self.def, &mut pose);
+        self.prev_root = pose.root;
+        self.prev_root_vel = root_vel;
+        self.pose = pose;
         self.contacts = contacts;
     }
 }
