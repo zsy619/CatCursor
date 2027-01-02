@@ -173,9 +173,20 @@ pub fn run() -> bool {
     let jerk_max = jerks.iter().cloned().fold(0.0_f64, f64::max);
     let flight_cov = if tracked > 0 { flight_ok as f64 / tracked as f64 } else { 0.0 };
 
-    let dof = Pose::default().flatten().len() as f64;
-    let segments = BASELINE_SEGMENTS; // 4 legs + 1 tail
-    let vocab = BASELINE_VOCAB; // frozen baseline; registry arrives with the kernel
+    let registry_stats = crate::kernel::registry::validate_all().ok();
+    let dof_legacy = Pose::default().flatten().len() as f64;
+    let dof = registry_stats
+        .map(|s| s.max_dof as f64)
+        .unwrap_or(dof_legacy)
+        .max(dof_legacy);
+    let segments = registry_stats
+        .map(|s| s.max_chain_bones as f64)
+        .unwrap_or(BASELINE_SEGMENTS)
+        .max(BASELINE_SEGMENTS);
+    let vocab = registry_stats
+        .map(|s| (s.max_parts + s.max_attachments + s.max_genome) as f64)
+        .unwrap_or(BASELINE_VOCAB)
+        .max(BASELINE_VOCAB);
     let cells = BASELINE_CELLS; // verified cells; coverage registry arrives in M2
     let links = BASELINE_LINKS;
     let kinds = BASELINE_KINDS;
@@ -195,6 +206,22 @@ pub fn run() -> bool {
         walked_air_nonzero, jerk_med, jerk_max
     );
     println!("baseline flight coverage (plan, 5/92): {:.1}%", BASELINE_FLIGHT * 100.0);
+    if let Some(st) = registry_stats {
+        println!(
+            "kernel registry: {} species, max {} bones / {} DOF, max chain bones {}, parts {}+{}+{} (parts+attachments+genome), declared primitive kinds {}/{} implemented",
+            st.species,
+            st.max_bones,
+            st.max_dof,
+            st.max_chain_bones,
+            st.max_parts,
+            st.max_attachments,
+            st.max_genome,
+            st.implemented_kinds,
+            st.declared_kinds
+        );
+    } else {
+        println!("kernel registry: validation FAILED (run --skeletoncheck)");
+    }
     println!();
     println!("{:<10} {:>10} {:>10} {:>10}  {:>9}  {}", "submetric", "baseline", "current", "target", "ratio", "status");
 

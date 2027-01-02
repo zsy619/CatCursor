@@ -60,6 +60,15 @@ What each file owns. The tree is Rust only; the Swift original is gone.
 - `src/cursor_image_probe.rs` — reads the pointer image the window server
   is drawing.
 
+## Kernel (M1, shadow mode)
+
+- `src/kernel/mod.rs` — declarative animation kernel access point.
+- `src/kernel/skeleton.rs` — `SkeletonDef`/`BoneDef`/`ChainDef`, FK, joint/offset limits, validation.
+- `src/kernel/morphology.rs` — parts, attachments, genome parameters and the 12-kind primitive vocabulary.
+- `src/kernel/motion.rs` — gait definitions, species signature weights, reactions and act coverage.
+- `src/kernel/registry.rs` — flagship definitions (`cat` 24 bones / 144 DOF, `octopus` 101 bones / 606 DOF) and registry validation.
+- `src/kernel/compat.rs` — projects legacy `Pose` ↔ `SkeletonPose` for shadow comparison; the legacy renderer still draws.
+
 ## Checks
 
 - `src/checks.rs` plus `src/checks/*.rs` — one module per check.

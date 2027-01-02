@@ -20,6 +20,7 @@ mod checks;
 mod cursor_image_probe;
 mod effects;
 mod follower;
+mod kernel;
 mod math;
 mod model;
 mod overlay;

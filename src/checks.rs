@@ -14,6 +14,8 @@ pub mod pointercolor;
 pub mod pointersize;
 pub mod pointerspeed;
 pub mod scorecard;
+pub mod skeletoncheck;
+pub mod rangeofmotion;
 pub mod renderbench;
 pub mod selftest;
 pub mod stance;

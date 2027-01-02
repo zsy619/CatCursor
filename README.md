@@ -217,6 +217,10 @@ open build/CatCursor.app
 # 能力基线计分板（动作质量、脚滑、腾空、图元数与 100x 目标对照）
 ./build/CatCursor.app/Contents/MacOS/CatCursor --scorecard
 
+# 声明式骨架/形态内核自检（猫 24 骨 / 章鱼 101 骨）与其运动范围、旧管线影子对比
+./build/CatCursor.app/Contents/MacOS/CatCursor --skeletoncheck
+./build/CatCursor.app/Contents/MacOS/CatCursor --rangeofmotion
+
 # 调试渲染
 ./build/CatCursor.app/Contents/MacOS/CatCursor --thumb 老虎 out.png   # 画廊缩略图取景
 ./build/CatCursor.app/Contents/MacOS/CatCursor --views 老虎 out.png   # 四视图

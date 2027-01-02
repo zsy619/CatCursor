@@ -628,3 +628,41 @@ shows the scaling headroom (10k prims: 12.5 ms loop → 1.8 ms tile).
 **Verification:** `./build.sh` OK; `./regress.sh` **ALL GREEN** (21 checks,
 `cargotest` included). Evidence: `scratch/expression-100x/scorecard-after.txt`,
 `measure-summary-after.txt`, `bench-live-after.txt`, `bench-ab.txt`.
+
+### 2027-01-02 — M1 skeleton/morphology kernel (implemented, shadow mode)
+
+**Kernel modules** (`src/kernel/`): `skeleton.rs` (bones, topological parents,
+rest transforms, 6 channels/bone, FK, limits, validation), `morphology.rs`
+(parts, attachments, genome params, 12-kind primitive vocabulary with
+`implemented()`), `motion.rs` (gaits, signature weights, reactions, act
+coverage validation), `registry.rs` (flagship definitions), `compat.rs`
+(legacy `Pose` ↔ `SkeletonPose` bridge). New modules are idiomatic Rust;
+legacy `Pose`/`Animator`/`buildRig` remain untouched as the compatibility
+contract.
+
+**Flagship definitions:**
+
+| Species | Bones | DOF (6/bone) | Chains | Chain bones | Parts | Attachments | Genome | Gaits / Reactions / Acts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `cat` (Animal::Cat) | 24 | 144 | 8 | 24 | 23 | 3 | 12 | 2 / 4 / 21 |
+| `octopus` (Animal::Octopus) | 101 | **606** | 9 | 98 | 101 | 8 | 10 | 2 / 4 / 21 |
+
+**New checks** (wired into `regress.sh`; plain fence now **23 checks**, with
+`--system` **27**):
+- `skeletoncheck`: validates every registered species (DAG, unique names,
+  limits finite, chains parent-to-child, parts/attachments/genome valid,
+  acts known) and asserts negative controls — cyclic skeleton, missing chain
+  bone, bad part bone/genome range, unknown act/missing gaits all rejected.
+- `rangeofmotion`: sweeps each skeleton 120 frames through 90% of its joint
+  and offset limits; FK finite, coordinates bounded (cat 103.9, octopus
+  145.9), bone lengths preserved (≤1e-3); cat shadow bridge over 276 legacy
+  Animator poses across 12 acts: **worst error 0.000002** (tolerance 1e-3).
+  Negative controls: out-of-limit rotation and NaN offset rejected.
+
+**Scorecard after M1** (`--scorecard`): A-axis DOF **606/600 (14.4×, target
+met)**, chain segments 98/192 (19.6×), vocabulary 121/470 (2.6×); composite
+capability volume **19.1× → 71.4×** since the previous slice (A/C/D targets still pending). Evidence:
+`scratch/expression-100x/scorecard-after.txt` refreshed after build.
+
+**Verification:** `./build.sh` and `./regress.sh` ALL GREEN. Legacy renderer
+path is unchanged (shadow mode); M2 replaces the runtime motion driver next.

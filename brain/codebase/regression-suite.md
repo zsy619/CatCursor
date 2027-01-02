@@ -4,8 +4,8 @@ Every check is a measurement, not an opinion. `./regress.sh` runs the whole
 fence; `--system` adds the checks that write to the user's own system
 preferences.
 
-A plain `./regress.sh` runs **21 checks** (22 output lines, one of them the
-skip notice for the pointer checks). With `--system` it runs **25**, and
+A plain `./regress.sh` runs **23 checks** (24 output lines, one of them the
+skip notice for the pointer checks). With `--system` it runs **27**, and
 that is the full fence.
 
 ## Running it
@@ -26,6 +26,8 @@ so the app bundle must be built first.
 | `layoutcheck` | the Rust `Prim`/`Uniforms` structs and the Metal shader agree field for field |
 | `framingcheck` | every character is framed correctly in its crop |
 | `anatomy` | every character matches the anatomy of its species |
+| `skeletoncheck` | the M1 kernel registry (cat 24 bones / octopus 101 bones) is acyclic, chains parent-to-child, morphology/motion valid; negative controls reject broken fixtures |
+| `rangeofmotion` | kernel skeletons sweep their limits with finite FK and preserved bone lengths; cat legacy shadow bridge error ≤ 1e-3 |
 | `undulate` | every swimming body undulates |
 | `multileg` | the many-legged animals walk in alternating sets |
 | `stance` | every stance is the stance of its species |

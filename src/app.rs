@@ -136,6 +136,12 @@ pub fn run_tools(args: &[String]) -> Option<i32> {
     if has_flag(args, "--scorecard") {
         return Some(check_code(crate::checks::scorecard::run()));
     }
+    if has_flag(args, "--skeletoncheck") {
+        return Some(check_code(crate::checks::skeletoncheck::run()));
+    }
+    if has_flag(args, "--rangeofmotion") {
+        return Some(check_code(crate::checks::rangeofmotion::run()));
+    }
     if has_flag(args, "--pointercolor") {
         return Some(check_code(crate::checks::pointercolor::run()));
     }
