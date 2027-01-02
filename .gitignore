@@ -67,3 +67,6 @@ notes/
 !build.sh
 !README.md
 !LICENSE
+
+# Verification skill evidence (kept locally, not committed)
+.verification/

@@ -94,3 +94,17 @@ Traps hit while porting the app from Swift to Rust. Each one cost real time.
 - Each `objc2-*` crate exposes its frameworks as cargo features. A missing
   feature shows up as "unresolved import" for a module that is in the
   crate's own source tree — check `Cargo.toml` in the crate directory.
+
+## universalaccess cursor prefs must be numeric, not strings
+
+`_AXInterfaceCopyCursorColorFill` / `_AXInterfaceCopyCursorColorOutline` read
+the `cursorFill` / `cursorOutline` dictionaries from `com.apple.universalaccess`
+and call `_getValue:forType:` on each component. If a component was written as
+a string (`defaults write ... -dict red 0 ...` without `-float`), that call
+raises `-[NSTaggedPointerString _getValue:forType:]: unrecognized selector`
+inside the C function. The Objective-C exception unwinds through the Rust
+`extern "C"` frame and the runtime aborts with
+`fatal runtime error: Rust cannot catch foreign exceptions, aborting` (exit
+134), before the check prints anything. Only `SystemPointerColor` (which uses
+`CFNumber`) or `defaults write ... -dict red -float 0 ...` should write these
+keys.
