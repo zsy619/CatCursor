@@ -31,10 +31,10 @@ use crate::rig::{canvasH, canvasW, Prim, RigFrame, Uniforms};
 /// The shader the character is drawn with. The layout check reads the two
 /// structure declarations out of this string, so they have to stay on one
 /// line each, exactly as the Swift source wrote them.
-const SHADER_SOURCE: &str = r##"
+pub const SHADER_SOURCE: &str = r##"
 #include <metal_stdlib>
 using namespace metal;
-struct Prim { float4 a, b, sh, up, info, bb; };
+struct Prim { float4 a, b, sh, up, info, bb, kind; };
 struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, p1, p2, p3, p4; float4 bbox, viewport; };
 struct V { float4 pos [[position]]; };
 struct Tile { uint start, count; };
@@ -75,6 +75,172 @@ static float smin(float a, float b, float k) { if (k < .01) return min(a, b); fl
 static float cover(float d, float aa) { return clamp(.5 - d / aa, 0.0, 1.0); }
 static float hash(float2 p) { return fract(sin(dot(p, float2(41.3, 289.1))) * 43758.5); }
 
+// ---- Kernel primitive / material / layer library (M4) ----------------------
+// Kernel primitives are marked by info.x >= 100. kind = (primitive, material,
+// pattern, layerMask); info = (100, detailLevel, param1, param2). Legacy rig
+// primitives have kind.x == 0 and take the exact original cone path.
+static float sd_triangle(float2 p, float2 a, float2 b, float2 c) {
+    float2 e0 = b - a, e1 = c - b, e2 = a - c;
+    float2 v0 = p - a, v1 = p - b, v2 = p - c;
+    float2 q0 = v0 - e0 * clamp(dot(v0, e0) / max(dot(e0, e0), 1e-5), 0.0, 1.0);
+    float2 q1 = v1 - e1 * clamp(dot(v1, e1) / max(dot(e1, e1), 1e-5), 0.0, 1.0);
+    float2 q2 = v2 - e2 * clamp(dot(v2, e2) / max(dot(e2, e2), 1e-5), 0.0, 1.0);
+    float s = sign(e0.x * e2.y - e0.y * e2.x);
+    float2 d = min(min(float2(dot(q0, q0), s * (v0.x * e0.y - v0.y * e0.x)),
+                       float2(dot(q1, q1), s * (v1.x * e1.y - v1.y * e1.x))),
+                       float2(dot(q2, q2), s * (v2.x * e2.y - v2.y * e2.x)));
+    return -sqrt(d.x) * sign(d.y);
+}
+
+static float kernel_sdf(int kind, float2 p, constant Prim &q, float2 a, float2 b, float ra, float rb) {
+    float2 dir = normalize(b - a + float2(1e-4, 0.0));
+    float2 nrm = float2(-dir.y, dir.x);
+    if (kind == 1) return cone(p, a, b, ra, rb);
+    if (kind == 2) return cone(p, a, b, ra * 1.15, rb * 0.35);
+    if (kind == 3) {
+        float2 c = (a + b) * 0.5;
+        float2 r = float2(max(length(b - a) * 0.45, ra), max(ra * 0.55, rb));
+        return (length((p - c) / max(r, float2(0.5, 0.5))) - 1.0) * min(r.x, r.y);
+    }
+    if (kind == 4) {
+        float amp = max(2.0, q.info.w);
+        float2 m1 = (a + b) * 0.5 + nrm * amp;
+        float2 m2 = a + (b - a) * 0.25 - nrm * amp * 0.6;
+        float d = min(cone(p, a, m2, ra, ra), cone(p, m2, m1, ra, ra));
+        return min(d, cone(p, m1, b, ra, rb));
+    }
+    if (kind == 5) {
+        float hw = max(ra * 0.9, 2.0);
+        return sd_triangle(p, a + nrm * hw, a - nrm * hw, b);
+    }
+    if (kind == 6) {
+        float2 d = p - a;
+        float rad = length(d);
+        float R = max(rb, ra * 1.4);
+        float band = abs(rad - (ra + R) * 0.5) - (R - ra) * 0.5;
+        float hlf = max(0.4, q.info.w);
+        float arc = max(abs(atan2(d.y, d.x)) - hlf, 0.0) * rad;
+        return max(band, arc);
+    }
+    if (kind == 7) {
+        float2 local = float2(dot(p - a, dir), dot(p - a, nrm));
+        float2 hlf = float2(max(length(b - a) * 0.5, 1.0), max(ra, 1.0));
+        float2 qd = abs(local) - hlf;
+        return length(max(qd, 0.0)) + min(max(qd.x, qd.y), 0.0) - 1.5;
+    }
+    if (kind == 8) {
+        float sp = max(ra * 0.4, 1.0);
+        float d = min(cone(p, a, b, ra * 0.5, rb * 0.4), cone(p, a + nrm * sp * 0.4, b + nrm * sp, ra * 0.4, rb * 0.3));
+        return min(d, cone(p, a - nrm * sp * 0.4, b - nrm * sp, ra * 0.4, rb * 0.3));
+    }
+    if (kind == 9) {
+        float2 c = (a + b) * 0.5;
+        float2 local = float2(dot(p - c, dir), dot(p - c, nrm));
+        float len = max(length(b - a) * 0.5, 2.0);
+        float w = max(ra, 1.0);
+        return (length(local / float2(len, w)) - 1.0) * min(len, w);
+    }
+    if (kind == 10) {
+        float s = max(ra, 2.0);
+        float sp = max(rb, 0.6);
+        float d1 = min(cone(p, a - float2(s, 0), a + float2(s, 0), sp, sp), cone(p, a - float2(0, s), a + float2(0, s), sp, sp));
+        float d2 = min(cone(p, a - float2(s * 0.6, s * 0.6), a + float2(s * 0.6, s * 0.6), sp * 0.7, sp * 0.7),
+                       cone(p, a - float2(s * 0.6, -s * 0.6), a + float2(s * 0.6, -s * 0.6), sp * 0.7, sp * 0.7));
+        return min(d1, d2);
+    }
+    if (kind == 11) {
+        float2 c = (a + b) * 0.5;
+        float r = max(ra, 1.0);
+        float d = length(p - a) - r;
+        d = min(d, length(p - b) - max(rb, 1.0));
+        return min(d, length(p - c) - r * 0.8);
+    }
+    if (kind == 12) {
+        float2 c = (a + b) * 0.5;
+        float rx = max(length(b - a) * 0.5, 1.0);
+        float ry = max(ra, 1.0);
+        return (length((p - c) / float2(rx, ry)) - 1.0) * min(rx, ry);
+    }
+    return cone(p, a, b, ra, rb);
+}
+
+static float3 kernel_base(int mat, constant U &u) {
+    if (mat == 0) return u.fur.rgb;                                         // fur
+    if (mat == 1) return mix(u.fur.rgb, u.inner.rgb, 0.55);                 // white
+    if (mat == 2) return mix(u.fur.rgb, u.acc.rgb, 0.35) * 0.9;             // mantle
+    if (mat == 3) return u.acc.rgb * 0.75;                                  // chitin
+    if (mat == 4) return mix(u.fur.rgb, u.inner.rgb, 0.5);                  // feather
+    if (mat == 5) return mix(u.fur2.rgb, u.inner.rgb, 0.35);                // scale
+    if (mat == 6) return u.pupil.rgb;                                       // eye
+    if (mat == 7) return mix(u.inner.rgb, float3(1.0, 0.95, 0.7), 0.4);     // beak
+    if (mat == 8) return mix(u.fur.rgb, float3(1.0), 0.35);                 // whisker
+    if (mat == 9) return mix(u.acc.rgb, u.inner.rgb, 0.5);                  // sucker
+    return u.line.rgb * 0.7;
+}
+
+static float kernel_pattern(int pat, float T, float D, float2 p) {
+    if (pat == 0) return 0.0;
+    if (pat == 1) { float b = abs(fract(T * 5.0) - 0.5) * 2.0; return smoothstep(0.2, 0.45, b) * (0.4 + 0.6 * D); }
+    if (pat == 2) return smoothstep(0.35, 0.7, D);
+    if (pat == 3) { float2 c = floor(float2(T * 4.0, D * 4.0)); return hash(c) > 0.5 ? 0.85 : 0.0; }
+    if (pat == 4) return smoothstep(0.65, 0.9, T) * (0.5 + 0.5 * D);
+    if (pat == 5) { float2 g = float2(T * 5.0, D * 5.0); float2 c = floor(g); float r = hash(c); return length(fract(g) - 0.5) < (0.18 + 0.2 * r) ? 0.9 : 0.0; }
+    if (pat == 6) return D < 0.32 ? 0.9 : (abs(fract(T * 3.0) - 0.5) > 0.35 ? 0.5 : 0.0);
+    if (pat == 7) return smoothstep(0.4, 0.6, 0.5 + 0.5 * sin(T * 9.0)) * 0.7;
+    if (pat == 8) return smoothstep(0.15, 0.85, 1.0 - D) * 0.75;
+    if (pat == 9) { float row = floor(D * 5.0); float u = fract(T * 6.0 + fmod(row, 2.0) * 0.5); return smoothstep(0.48, 0.22, length(float2(u - 0.5, fract(D * 5.0) - 0.5) * float2(1.0, 1.4))) * 0.8; }
+    if (pat == 10) { float b = abs(fract(T * 8.0) - 0.5) * 2.0; return smoothstep(0.55, 0.2, b) * 0.7; }
+    if (pat == 11) { float2 g = float2(T * 3.2, D * 3.2); float2 o = fract(g) - 0.5; return length(o) < 0.32 + 0.1 * hash(floor(g)) ? 0.8 : 0.0; }
+    if (pat == 12) return smoothstep(0.02, 0.12, abs(T - D)) * 0.7;
+    if (pat == 13) return smoothstep(0.62, 0.74, D);
+    if (pat == 14) { float w = sin(T * 8.0 + D * 5.0 + sin(p.x * 0.3) * 0.7); return smoothstep(0.15, 0.55, w) * 0.75; }
+    return 0.0;
+}
+
+static float4 kernel_shade(float2 p, float T, float D, constant U &u, constant Prim &w, float Dd, float aa) {
+    int mat = int(w.kind.y), pat = int(w.kind.z), mask = int(w.kind.w) & 0xFFFF;
+    int detail = (int(w.kind.w) >> 16) & 0xFF;
+    float ow = u.p1.y;
+    float inside = cover(Dd, aa);
+    float rim = cover(Dd - ow, aa);
+    float3 col = kernel_base(mat, u);
+    if ((mask & 2) != 0) col *= mix(0.62, 1.0, clamp(D * 0.8 + 0.2, 0.0, 1.0));
+    if ((mask & 4) != 0) {
+        float m = kernel_pattern(pat, T, D, p);
+        float3 pc = mat == 0 ? u.fur2.rgb : (mat == 3 ? u.fur.rgb : u.acc.rgb);
+        col = mix(col, pc, m * 0.75);
+    }
+    if ((mask & 8) != 0) {
+        col *= 0.92 + 0.08 * sin(T * 53.0 + D * 31.0);
+        if (detail >= 1) col *= 0.96 + 0.04 * sin(T * 97.0);
+        if (detail >= 2) col += (hash(floor(p * 1.7)) - 0.5) * 0.10;
+    }
+    if ((mask & 16) != 0) {
+        float edge = smoothstep(ow + 4.0, ow, Dd);
+        col += edge * float3(0.20, 0.18, 0.14);
+    }
+    if ((mask & 32) != 0) {
+        float spec = pow(max(0.0, 1.0 - length(float2((T - 0.35) * 1.6, D - 0.62)) * 1.9), 6.0);
+        col += spec * float3(0.40, 0.38, 0.34);
+    }
+    if ((mask & 64) != 0) col *= 0.78 + 0.22 * clamp(T * 0.6 + D * 0.6, 0.0, 1.0);
+    if ((mask & 256) != 0) {
+        float2 fe = float2(abs(T - 0.36) - 0.16, D - 0.42);
+        float eye = 1.0 - smoothstep(0.07, 0.13, length(fe * float2(1.1, 1.7)));
+        col = mix(col, u.pupil.rgb, eye * 0.95);
+    }
+    if ((mask & 512) != 0) {
+        float band = smoothstep(0.62, 0.78, D);
+        float dots = step(0.82, fract(T * 6.0));
+        col = mix(col, u.acc.rgb, (band * 0.55 + dots * 0.35) * 0.8);
+    }
+    float alpha = (mask & 1) != 0 ? inside : 0.0;
+    if ((mask & 128) != 0) {
+        alpha = max(alpha, rim);
+        col = mix(u.outline.rgb, col, inside);
+    }
+    return float4(col, alpha);
+}
 static float4 shade(float2 at, constant U &u, constant Prim *pr, constant Tile *tiles, constant uint *idx) {
     float s = u.view.x, aa = 1.3 / s;
     // `viewport.zw` carries the crop offset for offscreen stills. Adding it
@@ -124,7 +290,12 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr, constant Tile *
         float lim = 14.0 + q.up.w;
         if (boxDist2 > lim * lim) continue;
 
-        float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
+        float d;
+        if (q.kind.x < 0.5) {
+            d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
+        } else {
+            d = kernel_sdf(int(q.kind.x), p, q, q.a.xy, q.b.xy, q.a.w, q.b.w);
+        }
         D = smin(D, d, q.up.w);
         float2 ba = q.b.xy - q.a.xy; float t = clamp(dot(p - q.a.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
         float r = mix(q.a.w, q.b.w, t), z = mix(q.a.z, q.b.z, t);
@@ -147,6 +318,10 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr, constant Tile *
     float3 hv = float3(hq, sqrt(max(hh, 0.0)));
     float f = dot(hv, vF), l = dot(hv, vL), uu = dot(hv, vU);
     bool isHead = part == 2 || part == 12;
+
+    if (part >= 100) {
+        return kernel_shade(p, wt, clamp(nrm.z, 0.0, 1.0), u, w, D, aa);
+    }
 
     float3 col = u.fur.rgb; float m = 0;
     if (part <= 9 || part == 12 || part == 17) {
@@ -842,8 +1017,13 @@ impl Renderer {
         true
     }
 
-    /// Still picture. `crop` is in canvas units (origin bottom left).
-    pub fn image(&self, f: &RigFrame, crop: objc2_core_foundation::CGRect, scale: f64) -> Option<CFRetained<CGImage>> {
+    /// Raw BGRA8 pixels of one offscreen render (premultiplied alpha).
+    pub fn image_bytes(
+        &self,
+        f: &RigFrame,
+        crop: objc2_core_foundation::CGRect,
+        scale: f64,
+    ) -> Option<(usize, usize, Vec<u8>)> {
         let device = self.inner.device.as_ref()?;
         let w = (crop.size.width * scale) as usize;
         let h = (crop.size.height * scale) as usize;
@@ -886,6 +1066,12 @@ impl Renderer {
                 0,
             );
         }
+        Some((w, h, data))
+    }
+
+    /// Still picture. `crop` is in canvas units (origin bottom left).
+    pub fn image(&self, f: &RigFrame, crop: objc2_core_foundation::CGRect, scale: f64) -> Option<CFRetained<CGImage>> {
+        let (w, h, data) = self.image_bytes(f, crop, scale)?;
         // Keep the pixels alive for as long as the image needs them: copy into
         // a CFData-backed provider instead of a borrowed pointer.
         let cfdata = CFData::from_bytes(&data);

@@ -39,6 +39,7 @@ run motioncoverage $B --motioncoverage
 run contactcheck $B --contactcheck
 run blendcheck    $B --blendcheck
 run secondarycheck $B --secondarycheck
+run renderregistry $B --renderregistry
 run undulate    $B --undulate
 run multileg    $B --multileg
 run stance      $B --stance

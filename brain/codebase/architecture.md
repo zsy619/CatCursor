@@ -30,7 +30,7 @@ What each file owns. The tree is Rust only; the Swift original is gone.
 
 ## Drawing
 
-- `src/renderer.rs` — Metal pipeline, the shader source, offscreen image
+- `src/renderer.rs` — Metal pipeline, the shader source (incl. M4 kernel SDF/material/pattern/layer library keyed by `Prim.kind`), offscreen image
   rendering.
 - `src/effects.rs` — hand-drawn extras: speech bubble, Zzz, hearts, stars,
   dust, dizzy puddle, tap marks, bone overlay.
@@ -71,6 +71,7 @@ What each file owns. The tree is Rust only; the Swift original is gone.
 - `src/kernel/ik.rs` — analytic planar two-bone IK (`solve_two_bone_planar`, `yaw_angle_for_dir`).
 - `src/kernel/motion_stack.rs` — layered motion stack (context → gait/IK → 21 act templates → signature/secondary waves → cross-fade blend → secondary dynamics); `verify_coverage` backs `--motioncoverage`.
 - `src/kernel/dynamics.rs` — spring-damper secondary chains (`Tail`/`Ear`/`Tentacle`/`Wing`/`Fin`), root-accel/turn driver, event impulses, fixed substeps stable at 15–120 fps; backs `--secondarycheck`.
+- `src/kernel/render_model.rs` — M4 render registry: 12 primitive kinds (all implemented in the shader), 10 materials, 15 patterns (14 legacy + 1 new), 540 curated kind×material×pattern recipes, 10 ordered compositing layers (bitmask + detail level packed into `Prim.kind`), plus legacy 29 parts / 14 patterns baselines and shader-text validation; backs `--renderregistry` and the scorecard D axis.
 - Registry species (8): cat, octopus, tiger, rabbit, goose, koi, snake, spider (covers quadruped/biped/aquatic/serpent/arachnid/cephalopod archetypes).
 
 ## Checks

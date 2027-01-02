@@ -191,9 +191,20 @@ pub fn run() -> bool {
     let (dyn_links, dyn_kinds) = crate::kernel::dynamics::registry_dynamic_stats();
     let links = (dyn_links as f64).max(BASELINE_LINKS);
     let kinds = (dyn_kinds as f64).max(BASELINE_KINDS);
-    let prim_kinds = BASELINE_PRIM_KINDS;
-    let recipes = BASELINE_RECIPES;
-    let layers = BASELINE_LAYERS;
+    let render_valid = crate::kernel::render_model::validate(crate::renderer::SHADER_SOURCE);
+    let render_stats = render_valid.as_ref().ok().copied();
+    let prim_kinds = render_stats
+        .map(|s| s.implemented_kinds as f64)
+        .unwrap_or(BASELINE_PRIM_KINDS)
+        .max(BASELINE_PRIM_KINDS);
+    let recipes = render_stats
+        .map(|s| s.recipes as f64)
+        .unwrap_or(BASELINE_RECIPES)
+        .max(BASELINE_RECIPES);
+    let layers = render_stats
+        .map(|s| s.layers as f64)
+        .unwrap_or(BASELINE_LAYERS)
+        .max(BASELINE_LAYERS);
 
     println!("== CatCursor capability scorecard (M0 baseline audit) ==");
     println!("characters drawn: {} (of {} builtins)", list.len(), builtins().len());
@@ -222,6 +233,20 @@ pub fn run() -> bool {
         );
     } else {
         println!("kernel registry: validation FAILED (run --skeletoncheck)");
+    }
+    match (&render_valid, render_stats) {
+        (Ok(_), Some(st)) => println!(
+            "kernel render registry: {}/{} primitive kinds implemented, {} materials, {} patterns ({} legacy + {} new), {} recipes, {} ordered layers, legacy baselines {} parts / {} patterns",
+            st.implemented_kinds, st.kinds, st.materials, st.patterns, st.legacy_patterns,
+            st.patterns - st.legacy_patterns, st.recipes, st.layers, st.legacy_parts, st.legacy_patterns
+        ),
+        (Err(errs), _) => {
+            println!("kernel render registry: validation FAILED ({} errors, run --renderregistry)", errs.len());
+            for e in errs.iter().take(4) {
+                println!("  - {}", e);
+            }
+        }
+        _ => {}
     }
     println!();
     println!("{:<10} {:>10} {:>10} {:>10}  {:>9}  {}", "submetric", "baseline", "current", "target", "ratio", "status");

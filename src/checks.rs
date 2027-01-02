@@ -21,6 +21,7 @@ pub mod secondarycheck;
 pub mod skeletoncheck;
 pub mod rangeofmotion;
 pub mod renderbench;
+pub mod renderregistry;
 pub mod selftest;
 pub mod stance;
 pub mod uicheck;

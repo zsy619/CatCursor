@@ -225,6 +225,9 @@ open build/CatCursor.app
 ./build/CatCursor.app/Contents/MacOS/CatCursor --blendcheck
 ./build/CatCursor.app/Contents/MacOS/CatCursor --secondarycheck
 
+# 渲染注册表自检：12 种图元 / 10 种材质 / 15 种花纹 / 540 个配方 / 10 层叠层全部经真实着色器渲染
+./build/CatCursor.app/Contents/MacOS/CatCursor --renderregistry
+
 # 调试渲染
 ./build/CatCursor.app/Contents/MacOS/CatCursor --thumb 老虎 out.png   # 画廊缩略图取景
 ./build/CatCursor.app/Contents/MacOS/CatCursor --views 老虎 out.png   # 四视图

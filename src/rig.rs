@@ -32,6 +32,9 @@ pub struct Prim {
     pub info: V4,
     /// screen-space bounds x0,y0,x1,y1, used to reject pixels early
     pub bb: V4,
+    /// kernel render fields: primitive kind, material, pattern, layer mask.
+    /// Zero for legacy rig primitives (which keeps the old shader path exact).
+    pub kind: V4,
 }
 
 /// The uniforms the shader reads, in the order it reads them.
@@ -346,6 +349,7 @@ impl<'a> RigCtx<'a> {
             up: V4(u.x, u.y, u.z, k),
             info: V4(part.rawValue(), t0, t1, side),
             bb: V4(x0, y0, x1, y1),
+            kind: V4(0.0, 0.0, 0.0, 0.0),
         });
         if self.out.collectMetrics {
             self.out.groundHeights.push(min(wa.z, wb.z));

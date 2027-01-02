@@ -736,3 +736,67 @@ arithmetic 17.83×. A/C/D full targets remain pending (M4/M5).
 suite at startup so isolated checks cannot leak state between runs (this fixed
 an intermittent `dumpmenu` failure caused by leftover `enabled` state, not by
 the kernel changes). Legacy rendering path still unchanged.
+
+### 2027-01-02 — M4 render primitive/material/pattern library + layered compositor (implemented)
+
+**Kernel render model (`src/kernel/render_model.rs`):** 12 primitive kinds (all
+implemented by the shader), 10 materials using the exact registry material
+names (`fur`, `white`, `mantle`, `chitin`, `feather`, `scale`, `eye`, `beak`,
+`whisker`, `sucker`), 15 patterns (**14 legacy baselines** codes 0..13 +
+`marbled` code 14), **540 recipes** (12 kinds × 3 curated materials × 15
+patterns), and **10 ordered layers** (`fill`, `contact_ao`, `pattern`,
+`micro_detail`, `rim`, `specular`, `soft_shade`, `eyes`, `accessory`,
+`outline`). Layer bits live in the low 16 bits of `Prim.kind.w`; detail level
+packs into the high bits. `Prim` gained `pub kind: V4` (96 → 112 bytes);
+`layoutcheck` parser, Rust struct and Metal struct updated together
+(`PASS primitives: 7 fields match, 112 bytes`). Legacy primitives keep
+`kind = 0` and `part < 100`, so the original cone/shade path is untouched.
+Morphology validation now also rejects materials not in the render registry.
+
+**Shader:** analytic kernel library after `hash()`: `sd_triangle` + `kernel_sdf`
+with branches for kinds 1..12 (capsule, tapered capsule, ellipsoid, ribbon, fin,
+shell sector, plate, tuft, feather, sparkle, blob, shadow), `kernel_base` for
+the 10 materials, `kernel_pattern` for the 15 patterns, and `kernel_shade`
+implementing the 10 ordered layers (base fill first, optional layers in order,
+outline composited last). Kernel primitives (`part >= 100`) dispatch into
+`kernel_shade`; legacy primitives (`q.kind.x < 0.5`) take the exact old path.
+
+**New check `renderregistry` (wired into `regress.sh`; plain fence now 28
+checks, `--system` 32):**
+- Registry ↔ shader coverage: every declared kind/material/pattern has a
+  shader branch, every layer bit is evaluated in the declared order, legacy
+  baselines kept at 29 parts / 14 patterns.
+- 8 fault-injection negative controls rejected: missing kind / material /
+  pattern / layer branch, out-of-order layer table, out-of-range material,
+  out-of-range pattern, undeclared layer bit, recipe without base fill; plus
+  a blank-frame negative control.
+- Real offscreen Metal rendering through the new `Renderer::image_bytes`:
+  **12/12 kinds**, **10/10 materials** (`9 distinct from fur`), **15/15
+  patterns** (each differs from solid), **10/10 layers** (each visibly changes
+  the output), and **540/540 recipes** render visible pixels; check runs in
+  ~0.5 s.
+- `--bench-live` now also renders a 300-prim layered kernel frame covering all
+  12 kinds / 10 materials / 15 patterns / 10 layers on the Retina drawable.
+
+**Measurements (M5, tested):**
+- Legacy live (`--bench-live 20`, 346×317 @ 2×): midnight mean **0.391 ms**,
+  peak **0.583 ms**; slowest character zodiac-dragon mean **0.471 ms**, peak
+  **0.503 ms** (baseline was 1.03–1.54 mean / 1.26–4.98 peak).
+- Layered kernel 300 prims (same Retina drawable): mean **1.148 ms/frame**,
+  peak **1.195 ms/frame** — inside the plan budget (mean ≤1.5 ms, peak ≤5.0
+  ms) with ~8× the primitive count.
+- Legacy pixel parity: tiger `5ccd2312…`, midnight `964e832e…`, dragon
+  `7cc1a848…`, thumb `c106eabe…` — all four MD5-identical to the pre-M4
+  baseline PNGs in `/tmp/before/`.
+
+**Scorecard (`--scorecard`):** D axis prim kinds 1 → **12 (12×)**, recipes
+43 → **540 (12.56×)**, layers 1 → **10 (10×)**; D axis all targets met, volume
+1507×, geometric mean 11.46×. Composite capability volume **641.9× → 2773.98×**
+(conservative aggregates: axis geometric mean 13.41×, weighted arithmetic
+19.92×). A/B/C full targets remain pending M5/M6 (segments 98/192, vocab
+121/470, cells 840/8610, dynamics kinds 5/10).
+
+**Verification:** `./build.sh` and `./regress.sh` ALL GREEN (28 checks);
+`--system` not run while the user's installed app is running. Evidence:
+`scratch/expression-100x/{renderregistry.txt, bench-live-m4.txt,
+scorecard-after.txt, regress-m4.txt}`.

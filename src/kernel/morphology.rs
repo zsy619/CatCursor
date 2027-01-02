@@ -56,10 +56,41 @@ impl PrimitiveKind {
         }
     }
 
-    /// Only the rounded capsule exists in the current shader; the rest are
-    /// declared now so the kernel can target them, and land in M4.
+    /// Shader branch id in `kernel_sdf` (M4 implements all 12 kinds).
+    pub fn code(self) -> i32 {
+        match self {
+            PrimitiveKind::Capsule => 1,
+            PrimitiveKind::TaperedCapsule => 2,
+            PrimitiveKind::Ellipsoid => 3,
+            PrimitiveKind::Ribbon => 4,
+            PrimitiveKind::Fin => 5,
+            PrimitiveKind::ShellSector => 6,
+            PrimitiveKind::Plate => 7,
+            PrimitiveKind::Tuft => 8,
+            PrimitiveKind::Feather => 9,
+            PrimitiveKind::Sparkle => 10,
+            PrimitiveKind::Blob => 11,
+            PrimitiveKind::Shadow => 12,
+        }
+    }
+
+    /// All 12 declared kinds have an analytic SDF branch in the shader.
     pub fn implemented(self) -> bool {
-        matches!(self, PrimitiveKind::Capsule)
+        matches!(
+            self,
+            PrimitiveKind::Capsule
+                | PrimitiveKind::TaperedCapsule
+                | PrimitiveKind::Ellipsoid
+                | PrimitiveKind::Ribbon
+                | PrimitiveKind::Fin
+                | PrimitiveKind::ShellSector
+                | PrimitiveKind::Plate
+                | PrimitiveKind::Tuft
+                | PrimitiveKind::Feather
+                | PrimitiveKind::Sparkle
+                | PrimitiveKind::Blob
+                | PrimitiveKind::Shadow
+        )
     }
 }
 
@@ -130,6 +161,11 @@ pub fn validate_morphology(
         }
         if p.material.is_empty() {
             errors.push(format!("{}: part '{}' has no material", def.name, p.id));
+        } else if super::render_model::material_by_id(p.material).is_none() {
+            errors.push(format!(
+                "{}: part '{}' uses unknown material '{}'",
+                def.name, p.id, p.material
+            ));
         }
         for v in p.params {
             if !v.is_finite() {
@@ -155,6 +191,11 @@ pub fn validate_morphology(
         }
         if a.material.is_empty() {
             errors.push(format!("{}: attachment '{}' has no material", def.name, a.name));
+        } else if super::render_model::material_by_id(a.material).is_none() {
+            errors.push(format!(
+                "{}: attachment '{}' uses unknown material '{}'",
+                def.name, a.name, a.material
+            ));
         }
         for v in a.params {
             if !v.is_finite() {

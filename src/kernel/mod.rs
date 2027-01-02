@@ -12,4 +12,5 @@ pub mod morphology;
 pub mod motion;
 pub mod motion_stack;
 pub mod registry;
+pub mod render_model;
 pub mod skeleton;

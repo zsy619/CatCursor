@@ -81,6 +81,71 @@ pub fn run(frames: usize) -> bool {
     true
 }
 
+/// A synthetic layered kernel frame: `n` primitives of all 12 kinds,
+/// materials, patterns and ordered layers spread across the canvas. Used to
+/// measure the real tiled layered shader on the live Retina drawable.
+fn kernel_bench_frame(n: usize) -> crate::rig::RigFrame {
+    use crate::kernel::morphology::PrimitiveKind;
+    use crate::kernel::render_model::{encode_layers, kind_layer_mask, MATERIALS, PATTERNS};
+    use crate::math::V4;
+    use crate::rig::{canvasH, canvasW, Prim, RigFrame, Uniforms};
+    let mut u = Uniforms::default();
+    u.view = V4(1.0, 1.0, n as f32, 0.0);
+    u.fur = V4(0.40, 0.30, 0.24, 1.0);
+    u.fur2 = V4(0.16, 0.13, 0.12, 1.0);
+    u.eye = V4(0.80, 0.88, 0.20, 1.0);
+    u.pupil = V4(0.04, 0.04, 0.05, 1.0);
+    u.outline = V4(0.07, 0.06, 0.05, 1.0);
+    u.line = V4(0.12, 0.10, 0.09, 1.0);
+    u.inner = V4(0.90, 0.80, 0.70, 1.0);
+    u.acc = V4(0.85, 0.35, 0.22, 1.0);
+    u.p1 = V4(0.0, 1.6, 0.0, 1.0);
+    u.p2 = V4(0.0, 0.0, 0.0, 1.0);
+    u.p3 = V4(0.0, 0.5, 0.0, 0.0);
+    u.bbox = V4(0.0, 0.0, canvasW, canvasH);
+    let mut seed = 0x1234_5678u32;
+    let mut prims = Vec::with_capacity(n);
+    for i in 0..n {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let fx = (seed >> 8) as f32 / 16777216.0;
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let fy = (seed >> 8) as f32 / 16777216.0;
+        let kind = PrimitiveKind::ALL[i % PrimitiveKind::ALL.len()];
+        let mat = i % MATERIALS.len();
+        let pat = i % PATTERNS.len();
+        let x = 30.0 + fx * 180.0;
+        let y = 45.0 + fy * 125.0;
+        let dx = 8.0 + fy * 10.0;
+        let dy = (fx - 0.5) * 14.0;
+        let ra = 2.0 + fx * 4.0;
+        let rb = 1.5 + fy * 3.5;
+        prims.push(Prim {
+            a: V4(x, y, 5.0, ra),
+            b: V4(x + dx, y + dy, 5.0, rb),
+            sh: V4(x, 42.0, x + dx, 42.0),
+            up: V4(0.0, 1.0, 0.0, 3.0),
+            info: V4(100.0, 0.0, 1.0, 0.9),
+            bb: V4(
+                x.min(x + dx) - ra - 6.0,
+                (y).min(y + dy) - ra - 6.0,
+                x.max(x + dx) + ra + 6.0,
+                (y).max(y + dy) + ra + 6.0,
+            ),
+            kind: V4(
+                kind.code() as f32,
+                mat as f32,
+                pat as f32,
+                encode_layers(kind_layer_mask(kind), 2),
+            ),
+        });
+    }
+    RigFrame {
+        prims,
+        u,
+        ..RigFrame::default()
+    }
+}
+
 /// Times the live geometry path beside the offscreen still path.
 pub fn live(frames: usize) -> bool {
     if !Renderer::shared().isAvailable() {
@@ -189,11 +254,49 @@ pub fn live(frames: usize) -> bool {
         worstId, worstMean, worstPeak
     );
 
-    let ok = still <= 16.6 && worstLive <= 16.6 && worstPeak <= 16.6;
+    // The layered kernel path at the same Retina drawable: 300 primitives
+    // covering all 12 kinds, 10 materials, 15 patterns and 10 layers through
+    // the tile-binned shader.
+    let kf = kernel_bench_frame(300);
+    let _ = Renderer::shared().draw_wait(&kf, dw, dh, liveScale);
+    let mut kPeak = 0.0_f64;
+    let t4 = std::time::Instant::now();
+    let mut kDrawn = 0usize;
+    for _ in 0..n {
+        let t = std::time::Instant::now();
+        if !Renderer::shared().draw_wait(&kf, dw, dh, liveScale) {
+            break;
+        }
+        kDrawn += 1;
+        kPeak = kPeak.max(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    let kMean = if kDrawn > 0 {
+        t4.elapsed().as_secs_f64() / kDrawn as f64 * 1000.0
+    } else {
+        f64::INFINITY
+    };
+    println!(
+        "retina live layered kernel ({} prims, 12 kinds / 10 materials / 15 patterns / 10 layers, {} frames): mean {:.3} ms/frame, slowest {:.3} ms/frame",
+        kf.prims.len(), n, kMean, kPeak
+    );
+
+    let ok = still <= 16.6
+        && worstLive <= 16.6
+        && worstPeak <= 16.6
+        && kDrawn == n
+        && kMean <= 16.6
+        && kPeak <= 16.6;
     if ok {
         println!("PASS live frame fits in 16.6 ms");
     } else if still > 16.6 {
         println!("FAIL offscreen draw {:.3} ms is over 16.6 ms", still);
+    } else if kMean.max(kPeak) > 16.6 || kDrawn != n {
+        println!(
+            "FAIL retina live layered kernel {:.3} ms is over 16.6 ms (drawn {}/{})",
+            kMean.max(kPeak),
+            kDrawn,
+            n
+        );
     } else {
         println!(
             "FAIL retina live {:.3} ms is over 16.6 ms",
