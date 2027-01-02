@@ -272,7 +272,10 @@ impl<'a> RigCtx<'a> {
         q.z -= self.pivot;
         q = self.rot(q);
         q.z += self.pivot;
-        q.x *= 1.0 - self.pose.squash * 0.5;
+        // Squash shortens the body vertically. It must not scale x: a planted
+        // paw is placed at a fixed world x by the stride, and scaling x around
+        // the origin would drag it sideways once per frame (visible as foot
+        // slip in --measure).
         q.y *= 1.0 - self.pose.squash * 0.5;
         q.z = q.z * (1.0 + self.pose.squash) + self.pose.lift;
         V3(q.x * self.ch - q.y * self.sh, q.x * self.sh + q.y * self.ch, q.z)

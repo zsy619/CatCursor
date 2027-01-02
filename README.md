@@ -214,6 +214,9 @@ open build/CatCursor.app
 # 渲染耗时基准：逐个角色测每帧成本
 ./build/CatCursor.app/Contents/MacOS/CatCursor --bench 60
 
+# 能力基线计分板（动作质量、脚滑、腾空、图元数与 100x 目标对照）
+./build/CatCursor.app/Contents/MacOS/CatCursor --scorecard
+
 # 调试渲染
 ./build/CatCursor.app/Contents/MacOS/CatCursor --thumb 老虎 out.png   # 画廊缩略图取景
 ./build/CatCursor.app/Contents/MacOS/CatCursor --views 老虎 out.png   # 四视图

@@ -26,7 +26,7 @@ use objc2_metal::{
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 
 use crate::math::V2;
-use crate::rig::{canvasW, Prim, RigFrame, Uniforms};
+use crate::rig::{canvasH, canvasW, Prim, RigFrame, Uniforms};
 
 /// The shader the character is drawn with. The layout check reads the two
 /// structure declarations out of this string, so they have to stay on one
@@ -37,6 +37,7 @@ using namespace metal;
 struct Prim { float4 a, b, sh, up, info, bb; };
 struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, p1, p2, p3, p4; float4 bbox, viewport; };
 struct V { float4 pos [[position]]; };
+struct Tile { uint start, count; };
 // The triangle only covers the character's screen bounds, so the fragment shader never
 // runs on the empty parts of the canvas. `viewport` is the visible size in canvas units.
 vertex V vs(uint i [[vertex_id]], constant U &u [[buffer(0)]]) {
@@ -74,7 +75,7 @@ static float smin(float a, float b, float k) { if (k < .01) return min(a, b); fl
 static float cover(float d, float aa) { return clamp(.5 - d / aa, 0.0, 1.0); }
 static float hash(float2 p) { return fract(sin(dot(p, float2(41.3, 289.1))) * 43758.5); }
 
-static float4 shade(float2 at, constant U &u, constant Prim *pr) {
+static float4 shade(float2 at, constant U &u, constant Prim *pr, constant Tile *tiles, constant uint *idx) {
     float s = u.view.x, aa = 1.3 / s;
     // `viewport.zw` carries the crop offset for offscreen stills. Adding it
     // here is the same as shifting every primitive by minus the offset, which
@@ -87,7 +88,14 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
     float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
     float2 gy = float2(1, 2.1);
-    for (int i = 0; i < n; i++) {
+    // Per-tile primitive index: only the primitives whose body or shadow
+    // bounds touch this 16-unit tile are visited. The CPU builds the list
+    // from the same bounds tests the loop used to run for every primitive.
+    uint tx = min(uint(max(p.x, 0.0) / 16.0), 14u);
+    uint ty = min(uint(max(p.y, 0.0) / 16.0), 13u);
+    Tile tile = tiles[ty * 15u + tx];
+    for (uint k = 0; k < tile.count; k++) {
+        int i = int(idx[tile.start + k]);
         constant Prim &q = pr[i];
         int part = int(q.info.x);
 
@@ -489,17 +497,89 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
 // pixels. A mask built from the colour's own screen-space derivative keeps the
 // edge soft without paying for four extra full shades, which is what funds the
 // wrap, rim, grain and eye work above.
-fragment float4 fs(V in [[stage_in]], constant U &u [[buffer(0)]], constant Prim *pr [[buffer(1)]]) {
-    float4 c = shade(in.pos.xy, u, pr);
+fragment float4 fs(V in [[stage_in]], constant U &u [[buffer(0)]], constant Prim *pr [[buffer(1)]], constant Tile *tiles [[buffer(2)]], constant uint *idx [[buffer(3)]]) {
+    float4 c = shade(in.pos.xy, u, pr, tiles, idx);
     float3 e = fwidth(c.rgb);
     float edge = max(e.x, max(e.y, e.z));
     if (edge < .06) return c;
     float2 g = float2(dfdx(c.a), dfdy(c.a));
     float soften = clamp(edge * 1.6, 0.0, 0.45);
-    float4 n = shade(in.pos.xy + normalize(g + float2(1e-4, 0.0)) * 0.45, u, pr);
+    float4 n = shade(in.pos.xy + normalize(g + float2(1e-4, 0.0)) * 0.45, u, pr, tiles, idx);
     return mix(c, n, soften);
 }
 "##;
+
+/// One tile's slice of the per-frame primitive index list.
+#[repr(C)]
+#[derive(Copy, Clone, Default)]
+struct TileRange {
+    start: u32,
+    count: u32,
+}
+
+const TILE_SIZE: f32 = 16.0;
+const TILES_X: usize = 15; // canvasW 240 / 16
+const TILES_Y: usize = 14; // canvasH 220 / 16, rounded up
+const TILE_COUNT: usize = TILES_X * TILES_Y;
+
+/// The tile range a primitive can affect, covering both its screen bounds
+/// (with the shader's box-reject margin) and its ground shadow footprint.
+fn prim_tile_range(q: &Prim) -> (usize, usize, usize, usize) {
+    let lim = 15.0 + q.up.w; // shader uses 14 + up.w; one unit of safety
+    let mut x0 = q.bb.x - lim;
+    let mut x1 = q.bb.z + lim;
+    let mut y0 = q.bb.y - lim;
+    let mut y1 = q.bb.w + lim;
+    let sr = q.a.w.max(q.b.w) * 0.85 + 22.0;
+    let gy_y = 2.1;
+    x0 = x0.min(q.sh.x.min(q.sh.z) - sr);
+    x1 = x1.max(q.sh.x.max(q.sh.z) + sr);
+    y0 = y0.min(q.sh.y.min(q.sh.w) - sr / gy_y);
+    y1 = y1.max(q.sh.y.max(q.sh.w) + sr / gy_y);
+    let x0 = x0.clamp(0.0, canvasW - 0.001);
+    let x1 = x1.clamp(0.0, canvasW - 0.001);
+    let y0 = y0.clamp(0.0, canvasH - 0.001);
+    let y1 = y1.clamp(0.0, canvasH - 0.001);
+    let tx0 = ((x0 / TILE_SIZE).floor() as usize).min(TILES_X - 1);
+    let tx1 = ((x1 / TILE_SIZE).floor() as usize).min(TILES_X - 1);
+    let ty0 = ((y0 / TILE_SIZE).floor() as usize).min(TILES_Y - 1);
+    let ty1 = ((y1 / TILE_SIZE).floor() as usize).min(TILES_Y - 1);
+    (tx0, tx1.min(TILES_X - 1), ty0, ty1.min(TILES_Y - 1))
+}
+
+/// Builds the per-frame tile index lists for the primitives.
+fn build_tile_index(prims: &[Prim]) -> ([TileRange; TILE_COUNT], Vec<u32>) {
+    let mut counts = [0u32; TILE_COUNT];
+    for q in prims {
+        let (tx0, tx1, ty0, ty1) = prim_tile_range(q);
+        for ty in ty0..=ty1 {
+            for tx in tx0..=tx1 {
+                counts[ty * TILES_X + tx] += 1;
+            }
+        }
+    }
+    let mut ranges = [TileRange::default(); TILE_COUNT];
+    let mut total = 0u32;
+    for t in 0..TILE_COUNT {
+        ranges[t].start = total;
+        ranges[t].count = counts[t];
+        total += counts[t];
+    }
+    let mut flat = vec![0u32; total as usize];
+    let mut cursor = [0u32; TILE_COUNT];
+    for (i, q) in prims.iter().enumerate() {
+        let (tx0, tx1, ty0, ty1) = prim_tile_range(q);
+        for ty in ty0..=ty1 {
+            for tx in tx0..=tx1 {
+                let t = ty * TILES_X + tx;
+                let pos = (ranges[t].start + cursor[t]) as usize;
+                flat[pos] = i as u32;
+                cursor[t] += 1;
+            }
+        }
+    }
+    (ranges, flat)
+}
 
 struct Inner {
     device: Option<Retained<ProtocolObject<dyn MTLDevice>>>,
@@ -669,19 +749,39 @@ impl Renderer {
             );
         }
         let stride = std::mem::size_of::<Prim>();
-        let needed = stride * f.prims.len().max(1);
+        let prim_bytes = stride * f.prims.len().max(1);
+        let (tiles, flat) = build_tile_index(&f.prims);
+        let tile_bytes = std::mem::size_of_val(&tiles);
+        let idx_off = prim_bytes + tile_bytes;
+        let idx_bytes = flat.len().max(1) * std::mem::size_of::<u32>();
+        let needed = idx_off + idx_bytes;
         let buf = self.checkout(needed)?;
-        if !f.prims.is_empty() {
-            unsafe {
+        unsafe {
+            let dst = buf.contents().as_ptr() as *mut u8;
+            if !f.prims.is_empty() {
                 std::ptr::copy_nonoverlapping(
                     f.prims.as_ptr() as *const u8,
-                    buf.contents().as_ptr() as *mut u8,
+                    dst,
                     stride * f.prims.len(),
+                );
+            }
+            std::ptr::copy_nonoverlapping(
+                tiles.as_ptr() as *const u8,
+                dst.add(prim_bytes),
+                tile_bytes,
+            );
+            if !flat.is_empty() {
+                std::ptr::copy_nonoverlapping(
+                    flat.as_ptr() as *const u8,
+                    dst.add(idx_off),
+                    flat.len() * std::mem::size_of::<u32>(),
                 );
             }
         }
         unsafe {
             encoder.setFragmentBuffer_offset_atIndex(Some(&buf), 0, 1);
+            encoder.setFragmentBuffer_offset_atIndex(Some(&buf), prim_bytes, 2);
+            encoder.setFragmentBuffer_offset_atIndex(Some(&buf), idx_off, 3);
             encoder.drawPrimitives_vertexStart_vertexCount(MTLPrimitiveType::Triangle, 0, 6);
         }
         encoder.endEncoding();

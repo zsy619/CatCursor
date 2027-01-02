@@ -13,6 +13,7 @@ pub mod multileg;
 pub mod pointercolor;
 pub mod pointersize;
 pub mod pointerspeed;
+pub mod scorecard;
 pub mod renderbench;
 pub mod selftest;
 pub mod stance;

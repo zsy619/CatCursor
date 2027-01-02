@@ -25,3 +25,4 @@ during 2026-12-30 → 2027-01; the Swift tree (`Sources/`) was deleted afterward
 ### Plans
 - [[plans]] — index of the plans
 - [[plans/rust-refactor]] — the Rust rewrite plan and its outcome
+- [[plans/expression-100x]] — 100× animal look / animation capability proposal (no code changes yet)

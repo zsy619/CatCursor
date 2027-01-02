@@ -793,33 +793,57 @@ impl Animator {
         if bodyStride > 0.0 { travel / bodyStride } else { self.stanceShare }
     }
 
+    /// The stance share a foot actually gets at this reach and stride.
+    fn stanceFor(&self, reach: f32, share: f32) -> f32 {
+        if !(self.speed > 0.0) {
+            return share;
+        }
+        let bodyStride = self.speed / max(0.2, self.gait);
+        let travel = min(bodyStride * share, reach);
+        if bodyStride > 0.0 { travel / bodyStride } else { share }
+    }
+
     /// One foot's motion through a stride cycle.
     fn foot(&self, p0: f32, lift: f32, reach: f32) -> V3 {
         self.foot_c(p0, lift, reach, 1.0)
     }
 
+    /// One foot's motion with an explicit stance share. Running uses a lower
+    /// duty factor than walking so both pairs can be off the ground together.
+    fn foot_share(&self, p0: f32, lift: f32, reach: f32, share: f32) -> V3 {
+        self.foot_cs(p0, lift, reach, 1.0, share)
+    }
+
     fn foot_c(&self, p0: f32, lift: f32, reach: f32, cycles: f32) -> V3 {
+        self.foot_cs(p0, lift, reach, cycles, self.stanceShare)
+    }
+
+    fn foot_cs(&self, p0: f32, lift: f32, reach: f32, cycles: f32, share: f32) -> V3 {
         let p = frac(p0);
         // How far the body travels in one cycle of this foot.
         let bodyStride: f32 = if self.speed > 0.0 { self.speed / max(0.2, self.gait) } else { 0.0 };
         let footStride = bodyStride / max(0.05, cycles);
         let travel: f32 = if self.speed > 0.0 {
-            min(footStride * self.stanceShare, max(reach, footStride))
+            min(footStride * share, max(reach, footStride))
         } else {
             reach
         };
         let stance: f32 = if self.speed > 0.0 {
-            if footStride > 0.0 { travel / footStride } else { self.stanceShare }
+            if footStride > 0.0 { travel / footStride } else { share }
         } else {
-            self.stanceShare
+            share
         };
         if p < stance {
             // Planted: the foot slides back with the body, so it stays put.
             return V3(travel * (0.5 - p / max(0.02, stance)), 0.0, 0.0);
         }
         // Swinging: the foot lifts and reaches forward to the next plant.
+        // The lift leaves the ground faster than a plain sine (power 0.6):
+        // a foot that lingers within a unit of the ground while already
+        // moving forward reads as a slip at the boundary of the plant.
         let q = (p - stance) / max(0.05, 1.0 - stance);
-        V3(-travel * 0.5 + travel * smooth(q), 0.0, lift * sin(std::f32::consts::PI * q))
+        let arc = sin(std::f32::consts::PI * q).max(0.0).powf(0.6);
+        V3(-travel * 0.5 + travel * smooth(q), 0.0, lift * arc)
     }
 
     /// How high the body has to be so the feet can reach the ground.
@@ -1194,16 +1218,19 @@ impl Animator {
         p.hip = V3(-18.0 - s * 4.0, 0.0, 29.0 + c * 4.0);
         p.chest = V3(12.0 + s * 4.0, 0.0, 30.0 - c * 3.0);
         p.head = V3(27.0 + s * 3.0, 0.0, 50.0 - c * 2.5);
-        let st = self.stanceOf(46.0);
+        // A run has a suspension phase: the duty factor drops below half and
+        // the legs work as two diagonal pairs (front-left with hind-right).
+        let share = 0.38;
+        let st = self.stanceFor(46.0, share);
         p.lift = self.flightLift(
-            &[self.phase, self.phase + 0.5, self.phase + 0.58, self.phase + 0.08],
+            &[self.phase, self.phase + 0.5, self.phase + 0.5, self.phase],
             st,
             7.0,
         );
-        let fl = self.foot(self.phase, 9.0, 46.0);
-        let fr = self.foot(self.phase + 0.5, 9.0, 46.0);
-        let hl = self.foot(self.phase + 0.58, 7.0, 44.0);
-        let hr = self.foot(self.phase + 0.08, 7.0, 44.0);
+        let fl = self.foot_share(self.phase, 9.0, 46.0, share);
+        let fr = self.foot_share(self.phase + 0.5, 9.0, 46.0, share);
+        let hl = self.foot_share(self.phase + 0.5, 7.0, 44.0, share);
+        let hr = self.foot_share(self.phase, 7.0, 44.0, share);
         p.fl = V3(14.0 + fl.x, 6.0, 5.0 + fl.z);
         p.fr = V3(14.0 + fr.x, -6.0, 5.0 + fr.z);
         p.hl = V3(-17.0 + hl.x, 6.5, 5.0 + hl.z);
@@ -2900,16 +2927,19 @@ impl Animator {
             }
             _ => {
                 let reach: f32 = 36.0 * (0.55 + 0.45 * legLen);
-                let st = self.stanceOf(reach);
+                // A run has a suspension phase: duty factor below half and
+                // two diagonal pairs, so the body lifts between contacts.
+                let share = 0.38;
+                let st = self.stanceFor(reach, share);
                 p.lift = self.flightLift(
-                    &[self.phase, self.phase + 0.5, self.phase + 0.58, self.phase + 0.08],
+                    &[self.phase, self.phase + 0.5, self.phase + 0.5, self.phase],
                     st,
                     6.5,
                 );
-                let fl = self.foot(self.phase, 10.0, reach);
-                let fr = self.foot(self.phase + 0.5, 10.0, reach);
-                let hl = self.foot(self.phase + 0.58, 8.0, reach * 0.95);
-                let hr = self.foot(self.phase + 0.08, 8.0, reach * 0.95);
+                let fl = self.foot_share(self.phase, 10.0, reach, share);
+                let fr = self.foot_share(self.phase + 0.5, 10.0, reach, share);
+                let hl = self.foot_share(self.phase + 0.5, 8.0, reach * 0.95, share);
+                let hr = self.foot_share(self.phase, 8.0, reach * 0.95, share);
                 // Keep each foot's lateral plant from the body plan, and
                 // replace the walk stride with a longer run.
                 let fx: f32 = if self.catalogAspect == Aspect::Bird { 6.0 } else { 14.0 };
