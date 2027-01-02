@@ -3938,12 +3938,9 @@ impl Hub {
             b.setFrame(rect(x, y, w, 24.0));
             x += w + 4.0;
         }
-        let overflow = x > wrap_w + 1.0;
+        let _overflow = x > wrap_w + 1.0;
         let chip_row_h = 32.0;
         self.ivars().ux.chipHost.setFrame(rect(0.0, 0.0, (x + 12.0).max(wrap_w), chip_row_h));
-        if overflow {
-            self.ivars().ux.groupScroll.flashScrollers();
-        }
         self.ivars().ux.groupScroll.setFrame(rect(x0, top - chip_row_h, wrap_w, chip_row_h));
         top - chip_row_h
     }
@@ -5647,7 +5644,9 @@ pub fn open_control_center(model: ModelRef, overlay: Rc<Overlay>) -> Retained<NS
     galleryTitle.setFrame(rect(16.0, 286.0, 160.0, 18.0));
     workshop.addSubview(&galleryTitle);
     let groupScroll = NSScrollView::initWithFrame(NSScrollView::alloc(marker), rect(16.0, 220.0, 872.0, 32.0));
-    groupScroll.setHasHorizontalScroller(true);
+    // The chips scroll sideways with the trackpad/wheel, but the scrollbar
+    // itself is hidden: it sat across the chip row and clipped it.
+    groupScroll.setHasHorizontalScroller(false);
     groupScroll.setHasVerticalScroller(false);
     groupScroll.setAutohidesScrollers(true);
     groupScroll.setScrollerStyle(objc2_app_kit::NSScrollerStyle::Overlay);
